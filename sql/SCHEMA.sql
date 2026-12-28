@@ -25,7 +25,7 @@ create table if not exists persons (
 create table if not exists bills (
   id           uuid primary key default uuid_generate_v4(),
   user_id      uuid references auth.users(id) on delete cascade not null,
-  desc         text not null,
+  "desc"       text not null,
   amount       numeric(12,2) not null check (amount > 0),
   category     text not null,
   date         date not null,
@@ -59,6 +59,8 @@ create policy "bills_owner"      on bills        for all using (auth.uid() = use
 create policy "splits_via_bill"  on bill_splits  for all using (
   exists (select 1 from bills where bills.id = bill_splits.bill_id and bills.user_id = auth.uid())
 );
+
+grant select, insert, update, delete on categories, persons, bills, bill_splits to authenticated;
 
 -- ── STEP 3: Indexes ─────────────────────────────────────────────────────
 
@@ -133,8 +135,8 @@ begin
   if src.recurrence = 'monthly' then new_date := src.next_due + interval '1 month';
   elsif src.recurrence = 'weekly' then new_date := src.next_due + interval '1 week';
   else return; end if;
-  insert into bills (user_id, desc, amount, category, date, pay_type, upi_app, paid, is_recurring, recurrence, next_due)
-  values (src.user_id, src.desc, src.amount, src.category, new_date, src.pay_type, src.upi_app, false, true, src.recurrence, new_date)
+  insert into bills (user_id, "desc", amount, category, date, pay_type, upi_app, paid, is_recurring, recurrence, next_due)
+  values (src.user_id, src."desc", src.amount, src.category, new_date, src.pay_type, src.upi_app, false, true, src.recurrence, new_date)
   returning id into new_id;
   insert into bill_splits (bill_id, person_name, amount)
   select new_id, person_name, amount from bill_splits where bill_id = src.id;

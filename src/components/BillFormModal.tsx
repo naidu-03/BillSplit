@@ -8,7 +8,11 @@ import { useColors } from '../lib/ThemeContext';
 import { RADIUS, SPACING } from '../lib/theme';
 import type { BillWithSplits } from '../lib/types';
 import { useCategories, usePersons, useStoreActions } from '../store/billStore';
+import { WebContainer } from './UI';
 import * as Haptics from '../lib/haptics';
+
+const DEFAULT_CATEGORIES = ['Food', 'Travel', 'Shopping', 'Entertainment', 'Utilities', 'Medical', 'Rent', 'Other'];
+const DEFAULT_PERSONS = ['Me'];
 
 interface Props {
   visible: boolean;
@@ -70,19 +74,21 @@ export default function BillFormModal({ visible, onClose, editBill, upiApps, onU
   }
 
   async function handleSave() {
+    const finalCat = selCat || newCat.trim();
+    const finalPers = selPers.length ? selPers : (newPer.trim() ? [newPer.trim()] : []);
     if (!desc.trim()) { setError('Enter a description'); return; }
     const amt = parseFloat(amount);
     if (!amt || amt <= 0) { setError('Enter a valid amount'); return; }
-    if (!selCat) { setError('Select a category'); return; }
-    if (!selPers.length) { setError('Select at least one person'); return; }
+    if (!finalCat) { setError('Select or enter a category'); return; }
+    if (!finalPers.length) { setError('Select or enter at least one person'); return; }
     if (payType === 'UPI' && !selUpi) { setError('Select a UPI app'); return; }
 
-    const share = Math.floor(amt / selPers.length);
-    const rem = amt - share * selPers.length;
-    const splits = selPers.map((p, i) => ({ person_name: p, amount: share + (i === 0 ? rem : 0) }));
+    const share = Math.floor(amt / finalPers.length);
+    const rem = amt - share * finalPers.length;
+    const splits = finalPers.map((p, i) => ({ person_name: p, amount: share + (i === 0 ? rem : 0) }));
 
     const billData = {
-      desc: desc.trim(), amount: amt, category: selCat,
+      desc: desc.trim(), amount: amt, category: finalCat,
       date: isoDate(date), pay_type: payType,
       upi_app: payType === 'UPI' ? selUpi : null,
       paid: editBill?.paid ?? false,
@@ -92,12 +98,13 @@ export default function BillFormModal({ visible, onClose, editBill, upiApps, onU
     };
 
     setSaving(true);
+    setError('');
     try {
       await saveBill(billData, splits, editBill?.id);
       Haptics.success();
       onClose();
-    } catch {
-      setError('Failed to save. Try again.');
+    } catch (e: any) {
+      setError(e?.message || 'Failed to save. Try again.');
       Haptics.error();
     } finally { setSaving(false); }
   }
@@ -105,15 +112,39 @@ export default function BillFormModal({ visible, onClose, editBill, upiApps, onU
   async function handleAddCat() {
     const v = newCat.trim();
     if (!v) return;
-    await addCategory(v);
-    setSelCat(v); setNewCat('');
+    setError('');
+    const existing = categories.find(c => c.name.toLowerCase() === v.toLowerCase());
+    if (existing) {
+      setSelCat(existing.name);
+      setNewCat('');
+      return;
+    }
+    try {
+      await addCategory(v);
+      setSelCat(v);
+      setNewCat('');
+    } catch (e: any) {
+      setError(e?.message || 'Could not add category');
+    }
   }
 
   async function handleAddPer() {
     const v = newPer.trim();
     if (!v) return;
-    await addPerson(v);
-    setSelPers(prev => [...prev, v]); setNewPer('');
+    setError('');
+    const existing = persons.find(p => p.name.toLowerCase() === v.toLowerCase());
+    if (existing) {
+      if (!selPers.includes(existing.name)) setSelPers(prev => [...prev, existing.name]);
+      setNewPer('');
+      return;
+    }
+    try {
+      await addPerson(v);
+      setSelPers(prev => [...prev, v]);
+      setNewPer('');
+    } catch (e: any) {
+      setError(e?.message || 'Could not add person');
+    }
   }
 
   function handleAddUpi() {
@@ -137,6 +168,7 @@ export default function BillFormModal({ visible, onClose, editBill, upiApps, onU
         </View>
 
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: SPACING.lg, paddingBottom: 60 }}>
+          <WebContainer maxWidth={560}>
           {error ? <View style={s.errBox}><Text style={s.errTxt}>{error}</Text></View> : null}
 
           {/* Description */}
@@ -149,25 +181,44 @@ export default function BillFormModal({ visible, onClose, editBill, upiApps, onU
 
           {/* Date */}
           <Text style={s.lbl}>Date</Text>
-          <TouchableOpacity style={s.input} onPress={() => setShowDate(true)}>
-            <Text style={{ color: C.text, fontSize: 15 }}>{date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</Text>
-          </TouchableOpacity>
-          {showDate && (
-            <DateTimePicker value={date} mode="date" display="default" onChange={(_, d) => { setShowDate(false); if (d) setDate(d); }} maximumDate={new Date()} />
+          {Platform.OS === 'web' ? (
+            <TextInput
+              style={s.input}
+              value={date.toISOString().split('T')[0]}
+              onChangeText={(txt) => {
+                if (/^\d{4}-\d{2}-\d{2}$/.test(txt)) {
+                  const parsed = new Date(txt + 'T00:00:00');
+                  if (!isNaN(parsed.getTime())) setDate(parsed);
+                }
+              }}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={C.text3}
+            />
+          ) : (
+            <>
+              <TouchableOpacity style={s.input} onPress={() => setShowDate(true)}>
+                <Text style={{ color: C.text, fontSize: 15 }}>{date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</Text>
+              </TouchableOpacity>
+              {showDate && (
+                <DateTimePicker value={date} mode="date" display="default" onChange={(_, d) => { setShowDate(false); if (d) setDate(d); }} maximumDate={new Date()} />
+              )}
+            </>
           )}
 
           {/* Category */}
           <Text style={s.lbl}>Category <Text style={s.hint}>· tap again to deselect</Text></Text>
           <View style={s.chips}>
-            {[...categories.map(c => c.name), ...( categories.map(c=>c.name).includes(selCat)||!selCat ? [] : [selCat])].filter((v,i,a)=>a.indexOf(v)===i).map(name => (
-              <TouchableOpacity key={name} onPress={() => { setSelCat(selCat === name ? '' : name); Haptics.select(); }}
-                style={[s.chip, selCat === name && s.chipSel]}>
-                <Text style={[s.chipTxt, selCat === name && s.chipTxtSel]}>{name}</Text>
-              </TouchableOpacity>
-            ))}
+            {[...DEFAULT_CATEGORIES, ...categories.map(c => c.name), ...(selCat ? [selCat] : [])]
+              .filter((v, i, a) => a.indexOf(v) === i)
+              .map(name => (
+                <TouchableOpacity key={name} onPress={() => { setSelCat(selCat === name ? '' : name); Haptics.select(); }}
+                  style={[s.chip, selCat === name && s.chipSel]}>
+                  <Text style={[s.chipTxt, selCat === name && s.chipTxtSel]}>{name}</Text>
+                </TouchableOpacity>
+              ))}
           </View>
           <View style={s.addRow}>
-            <TextInput style={[s.input, { flex: 1, marginBottom: 0 }]} value={newCat} onChangeText={setNewCat} placeholder="New category" placeholderTextColor={C.text3} />
+            <TextInput style={[s.input, { flex: 1, marginBottom: 0 }]} value={newCat} onChangeText={setNewCat} placeholder="New category" placeholderTextColor={C.text3} onSubmitEditing={handleAddCat} />
             <TouchableOpacity style={s.addBtn} onPress={handleAddCat}><Text style={s.addBtnTxt}>Add</Text></TouchableOpacity>
           </View>
 
@@ -200,23 +251,28 @@ export default function BillFormModal({ visible, onClose, editBill, upiApps, onU
           )}
 
           {/* Persons */}
-          <Text style={s.lbl}>Persons</Text>
+          <Text style={s.lbl}>Persons <Text style={s.hint}>· tap to include in split</Text></Text>
           <View style={s.chips}>
-            {persons.map(p => (
-              <TouchableOpacity key={p.id} onPress={() => togglePer(p.name)} style={[s.chip, selPers.includes(p.name) && s.chipSel]}>
-                <Text style={[s.chipTxt, selPers.includes(p.name) && s.chipTxtSel]}>{p.name}</Text>
-              </TouchableOpacity>
-            ))}
+            {[...DEFAULT_PERSONS, ...persons.map(p => p.name), ...selPers]
+              .filter((v, i, a) => a.indexOf(v) === i)
+              .map(name => (
+                <TouchableOpacity key={name} onPress={() => togglePer(name)} style={[s.chip, selPers.includes(name) && s.chipSel]}>
+                  <Text style={[s.chipTxt, selPers.includes(name) && s.chipTxtSel]}>{name}</Text>
+                </TouchableOpacity>
+              ))}
           </View>
           <View style={s.addRow}>
-            <TextInput style={[s.input, { flex: 1, marginBottom: 0 }]} value={newPer} onChangeText={setNewPer} placeholder="New person" placeholderTextColor={C.text3} />
+            <TextInput style={[s.input, { flex: 1, marginBottom: 0 }]} value={newPer} onChangeText={setNewPer} placeholder="New person" placeholderTextColor={C.text3} onSubmitEditing={handleAddPer} />
             <TouchableOpacity style={s.addBtn} onPress={handleAddPer}><Text style={s.addBtnTxt}>Add</Text></TouchableOpacity>
           </View>
 
+          {error ? <View style={[s.errBox, { marginTop: 14, marginBottom: 0 }]}><Text style={s.errTxt}>{error}</Text></View> : null}
+
           {/* Save button */}
-          <TouchableOpacity style={s.saveBtn} onPress={handleSave}>
+          <TouchableOpacity style={s.saveBtn} onPress={handleSave} disabled={saving}>
             <Text style={s.saveTxt}>{saving ? 'Saving...' : isEdit ? 'Update bill' : 'Save bill'}</Text>
           </TouchableOpacity>
+          </WebContainer>
         </ScrollView>
       </KeyboardAvoidingView>
     </Modal>
@@ -233,12 +289,12 @@ const styles = (C: any) => StyleSheet.create({
   chip: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, borderWidth: 1, borderColor: C.border2, backgroundColor: C.surface },
   chipSel: { backgroundColor: C.text, borderColor: C.text },
   chipTxt: { fontSize: 13, color: C.text2 },
-  chipTxtSel: { color: '#fff' },
+  chipTxtSel: { color: C.bg },
   addRow: { flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 4 },
   addBtn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: RADIUS.md, backgroundColor: C.accent },
   addBtnTxt: { color: '#fff', fontSize: 13, fontWeight: '600' },
   errBox: { backgroundColor: C.dangerBg, borderRadius: RADIUS.md, padding: 10, marginBottom: 12 },
   errTxt: { color: C.danger, fontSize: 13 },
   saveBtn: { backgroundColor: C.text, borderRadius: RADIUS.md, padding: 16, alignItems: 'center', marginTop: 20 },
-  saveTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  saveTxt: { color: C.bg, fontSize: 15, fontWeight: '700' },
 });

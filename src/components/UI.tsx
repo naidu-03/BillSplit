@@ -1,7 +1,16 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Platform } from 'react-native';
 import { useColors } from '../lib/ThemeContext';
-import { RADIUS, SPACING, fmt, catStyle } from '../lib/theme';
+import { RADIUS, SPACING, fmt, catStyle, glossyCard } from '../lib/theme';
+
+/* ── Responsive centered container for web/tablet ── */
+export function WebContainer({ children, maxWidth = 960, style }: { children: React.ReactNode; maxWidth?: number; style?: any }) {
+  return (
+    <View style={[{ width: '100%', maxWidth: Platform.OS === 'web' ? maxWidth : undefined, alignSelf: 'center' }, style]}>
+      {children}
+    </View>
+  );
+}
 
 /* ── Stat card ── */
 export function StatCard({ label, value, variant }: { label: string; value: string; variant?: 'default' | 'green' | 'orange' }) {
@@ -11,9 +20,12 @@ export function StatCard({ label, value, variant }: { label: string; value: stri
   const valColor = variant === 'green' ? C.green : variant === 'orange' ? C.orange : C.text;
   const lblColor = variant === 'green' ? C.green : variant === 'orange' ? C.orange : C.text3;
   return (
-    <View style={{ flex: 1, backgroundColor: bg, borderRadius: RADIUS.md, padding: 10, borderWidth: 0.5, borderColor: border }}>
-      <Text style={{ fontSize: 11, color: lblColor, marginBottom: 2 }}>{label}</Text>
-      <Text style={{ fontSize: 20, fontWeight: '700', color: valColor }}>{value}</Text>
+    <View style={[
+      glossyCard(C),
+      { flex: 1, backgroundColor: bg, borderRadius: RADIUS.md, padding: 12, borderColor: border },
+    ]}>
+      <Text style={{ fontSize: 11, color: lblColor, marginBottom: 3, fontWeight: '600' }}>{label}</Text>
+      <Text style={{ fontSize: 21, fontWeight: '800', color: valColor }}>{value}</Text>
     </View>
   );
 }
@@ -37,7 +49,7 @@ export function ChipRow({ options, selected, onSelect }: { options: string[]; se
         const on = selected === o;
         return (
           <TouchableOpacity key={o} onPress={() => onSelect(o)} style={{ paddingHorizontal: 14, paddingVertical: 5, borderRadius: 20, borderWidth: 1, borderColor: on ? C.text : C.border2, backgroundColor: on ? C.text : C.surface }}>
-            <Text style={{ fontSize: 12, color: on ? '#fff' : C.text2 }}>{o}</Text>
+            <Text style={{ fontSize: 12, color: on ? C.bg : C.text2 }}>{o}</Text>
           </TouchableOpacity>
         );
       })}
@@ -70,7 +82,7 @@ export function PrimaryBtn({ label, onPress, loading }: { label: string; onPress
   const C = useColors();
   return (
     <TouchableOpacity onPress={onPress} style={{ backgroundColor: C.text, borderRadius: RADIUS.md, padding: 12, alignItems: 'center', flex: 1 }}>
-      {loading ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}>{label}</Text>}
+      {loading ? <ActivityIndicator color={C.bg} /> : <Text style={{ color: C.bg, fontSize: 13, fontWeight: '700' }}>{label}</Text>}
     </TouchableOpacity>
   );
 }

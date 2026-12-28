@@ -1,31 +1,37 @@
+import { Platform } from 'react-native';
+
 export type ColorScheme = 'light' | 'dark';
 
 const LIGHT = {
-  bg: '#f2f2f0', surface: '#ffffff', surface1: '#f7f7f5', surface2: '#efefec',
-  border: '#e8e8e5', border2: '#d0d0cc',
-  text: '#1a1a18', text2: '#6b6b68', text3: '#a0a09c',
-  accent: '#1a6ef5', accentBg: '#eaf0fe',
-  danger: '#d93025', dangerBg: '#fdecea',
-  green: '#1a8a4a', greenBg: '#e6f4ea', greenBorder: '#b7dfca',
-  orange: '#c47000', orangeBg: '#fff4e0', orangeBorder: '#f0d090',
-  upiTagBg: '#eaf0fe', upiTagText: '#1a4da8',
-  ccTagBg: '#f0eeff', ccTagText: '#4a3db0',
-  catTagBg: '#e6f4ea', catTagText: '#1e6b34',
-  splitTagBg: '#f7f7f5', splitTagText: '#6b6b68',
+  bg: '#e3e9f2', surface: 'rgba(255, 255, 255, 0.94)', surface1: '#f1f5f9', surface2: '#dfe6f0',
+  border: 'rgba(148, 163, 184, 0.38)', border2: 'rgba(100, 116, 139, 0.42)',
+  text: '#0f172a', text2: '#475569', text3: '#7c8ba1',
+  accent: '#2563eb', accentBg: 'rgba(37, 99, 235, 0.14)',
+  danger: '#dc2626', dangerBg: 'rgba(220, 38, 38, 0.10)',
+  green: '#16a34a', greenBg: 'rgba(22, 163, 74, 0.12)', greenBorder: 'rgba(22, 163, 74, 0.35)',
+  orange: '#d97706', orangeBg: 'rgba(217, 119, 6, 0.12)', orangeBorder: 'rgba(217, 119, 6, 0.35)',
+  upiTagBg: 'rgba(37, 99, 235, 0.12)', upiTagText: '#1d4ed8',
+  ccTagBg: 'rgba(124, 58, 237, 0.12)', ccTagText: '#6d28d9',
+  catTagBg: 'rgba(22, 163, 74, 0.12)', catTagText: '#15803d',
+  splitTagBg: '#e8eef6', splitTagText: '#334155',
+  glassHighlight: '#ffffff',
+  glassShadow: '0 8px 28px rgba(15, 23, 42, 0.10), inset 0 1px 0 #ffffff',
 };
 
 const DARK = {
-  bg: '#0f0f0e', surface: '#1c1c1a', surface1: '#242422', surface2: '#2c2c29',
-  border: '#333330', border2: '#444441',
-  text: '#f0f0ec', text2: '#a8a8a4', text3: '#686864',
-  accent: '#4d8ef8', accentBg: '#162040',
-  danger: '#f5605a', dangerBg: '#2d1414',
-  green: '#3ecf72', greenBg: '#0f2a1a', greenBorder: '#1a4a2a',
-  orange: '#f0a030', orangeBg: '#2a1e08', orangeBorder: '#4a3410',
-  upiTagBg: '#162040', upiTagText: '#6da0f8',
-  ccTagBg: '#1e1840', ccTagText: '#9488f0',
-  catTagBg: '#0f2a1a', catTagText: '#3ecf72',
-  splitTagBg: '#242422', splitTagText: '#a8a8a4',
+  bg: '#060911', surface: 'rgba(20, 27, 42, 0.92)', surface1: '#0d121d', surface2: '#1d273b',
+  border: 'rgba(255, 255, 255, 0.12)', border2: 'rgba(255, 255, 255, 0.22)',
+  text: '#f8fafc', text2: '#94a3b8', text3: '#64748b',
+  accent: '#4d8ef8', accentBg: 'rgba(77, 142, 248, 0.20)',
+  danger: '#f87171', dangerBg: 'rgba(248, 113, 113, 0.14)',
+  green: '#34d399', greenBg: 'rgba(52, 211, 153, 0.14)', greenBorder: 'rgba(52, 211, 153, 0.35)',
+  orange: '#fbbf24', orangeBg: 'rgba(251, 191, 36, 0.14)', orangeBorder: 'rgba(251, 191, 36, 0.35)',
+  upiTagBg: 'rgba(77, 142, 248, 0.20)', upiTagText: '#7cb3ff',
+  ccTagBg: 'rgba(139, 92, 246, 0.20)', ccTagText: '#c4b5fd',
+  catTagBg: 'rgba(52, 211, 153, 0.16)', catTagText: '#34d399',
+  splitTagBg: '#1b2436', splitTagText: '#cbd5e1',
+  glassHighlight: 'rgba(255, 255, 255, 0.20)',
+  glassShadow: '0 10px 32px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.16)',
 };
 
 export type ThemeColors = typeof LIGHT;
@@ -68,8 +74,30 @@ export function fmt(n: number): string {
   return '₹' + Math.round(n).toLocaleString('en-IN');
 }
 
-export const RADIUS = { sm: 8, md: 10, lg: 12, xl: 16, pill: 20 };
+export const RADIUS = { sm: 10, md: 14, lg: 16, xl: 20, pill: 24 };
 export const SPACING = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24 };
+
+export function glossyCard(C: ThemeColors): any {
+  return {
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderTopColor: C.glassHighlight,
+    ...(Platform.OS === 'web'
+      ? {
+          backdropFilter: 'blur(18px) saturate(160%)',
+          WebkitBackdropFilter: 'blur(18px) saturate(160%)',
+          boxShadow: C.glassShadow,
+        }
+      : {
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: 6 },
+          shadowOpacity: 0.16,
+          shadowRadius: 12,
+          elevation: 4,
+        }),
+  };
+}
 
 /** Legacy export for backward compat */
 export const COLORS = LIGHT;

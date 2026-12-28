@@ -35,22 +35,7 @@ function friendlyError(msg: string): string {
   return msg;
 }
 
-/* ── Test runner ── */
-let passed = 0, failed = 0;
-function test(name: string, fn: () => void) {
-  try { fn(); passed++; }
-  catch (e: any) { failed++; console.error(`FAIL: ${name} — ${e.message}`); }
-}
-function expect(actual: any) {
-  return {
-    toBe: (expected: any) => { if (actual !== expected) throw new Error(`Expected ${expected}, got ${actual}`); },
-    toEqual: (expected: any) => { if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`Expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`); },
-    toBeGreaterThan: (n: number) => { if (!(actual > n)) throw new Error(`Expected > ${n}, got ${actual}`); },
-    toBeLessThan: (n: number) => { if (!(actual < n)) throw new Error(`Expected < ${n}, got ${actual}`); },
-    toContain: (v: any) => { if (!actual.includes(v)) throw new Error(`Expected to contain ${v}`); },
-    toHaveLength: (n: number) => { if (actual.length !== n) throw new Error(`Expected length ${n}, got ${actual.length}`); },
-  };
-}
+export {};
 
 /* ══════════════════════════════════════════════════════
    SPLIT CALCULATIONS (10 tests)
@@ -244,9 +229,5 @@ test('error — unknown falls back to raw', () => {
   const raw = 'Some unknown error occurred';
   expect(friendlyError(raw)).toBe(raw);
 });
-
-/* ── summary ── */
-console.log(`\n✓ ${passed} passed  ${failed > 0 ? `✗ ${failed} failed` : ''}`);
-if (failed > 0) process.exit(1);
 
 export {};

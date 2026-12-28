@@ -7,7 +7,11 @@ const ERROR_MAP: [string, string][] = [
 ];
 
 export function friendlyError(err: unknown): string {
-  const raw = err instanceof Error ? err.message : String(err);
+  const raw = err instanceof Error
+    ? err.message
+    : (typeof err === 'object' && err !== null && 'message' in err && typeof (err as any).message === 'string')
+      ? (err as any).message
+      : String(err);
   for (const [pattern, friendly] of ERROR_MAP) {
     if (raw.toLowerCase().includes(pattern.toLowerCase())) return friendly;
   }

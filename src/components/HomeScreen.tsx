@@ -1,20 +1,26 @@
 import React, { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColors } from '../lib/ThemeContext';
-import { SPACING, fmt, catStyle } from '../lib/theme';
+import { SPACING, fmt, catStyle, glossyCard } from '../lib/theme';
 import { useBillStore, useStoreActions } from '../store/billStore';
-import { StatCard } from './UI';
+import { StatCard, WebContainer, SectionHeader } from './UI';
+import BillFormModal from './BillFormModal';
+import * as Haptics from '../lib/haptics';
+
+const DEFAULT_UPI = ['GPay', 'PhonePe', 'Paytm', 'BHIM', 'Cred'];
 
 export default function HomeScreen() {
   const C = useColors();
   const BILLS = useBillStore(s => s.bills);
-  const { loadAll } = useStoreActions();
+  const { loadAll, togglePaid } = useStoreActions();
   const refreshing = useBillStore(s => s.refreshing);
   const [aTab, setATab] = useState<'year' | 'compare' | 'predict'>('year');
   const [selMon, setSelMon] = useState<{ y: number; m: number } | null>(null);
   const [hpf, setHpf] = useState('all');
   const [yrSel, setYrSel] = useState<number | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [upiApps, setUpiApps] = useState(DEFAULT_UPI);
 
   const now = new Date();
   const mBills = (y: number, m: number) => {
@@ -44,23 +50,44 @@ export default function HomeScreen() {
   const mMax = Math.max(...mTots, 1);
 
   const s = StyleSheet.create({
-    hero: { backgroundColor: '#111', borderRadius: 12, padding: 16, marginBottom: 10 },
-    heroLbl: { fontSize: 11, color: 'rgba(255,255,255,0.5)', marginBottom: 3 },
-    heroAmt: { fontSize: 28, fontWeight: '800', color: '#fff', letterSpacing: -1 },
-    heroCh: { fontSize: 12, fontWeight: '500', marginTop: 3 },
-    bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 60, marginTop: 10 },
+    hero: {
+      backgroundColor: '#0f172a',
+      borderRadius: 18,
+      padding: 18,
+      marginBottom: 12,
+      borderWidth: 1,
+      borderColor: 'rgba(255,255,255,0.14)',
+      borderTopColor: 'rgba(255,255,255,0.28)',
+      ...(Platform.OS === 'web'
+        ? {
+            backgroundImage: 'linear-gradient(135deg, rgba(30, 58, 138, 0.72) 0%, rgba(15, 23, 42, 0.92) 55%, rgba(17, 24, 39, 0.96) 100%)',
+            backdropFilter: 'blur(20px)',
+            boxShadow: '0 14px 36px rgba(15, 23, 42, 0.45), inset 0 1px 0 rgba(255,255,255,0.24)',
+          }
+        : {}),
+    },
+    heroLbl: { fontSize: 11, color: 'rgba(255,255,255,0.65)', marginBottom: 3, fontWeight: '600' },
+    heroAmt: { fontSize: 30, fontWeight: '800', color: '#fff', letterSpacing: -1 },
+    heroCh: { fontSize: 12, fontWeight: '600', marginTop: 3 },
+    bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 60, marginTop: 12 },
     atabs: { flexDirection: 'row', gap: 6, marginBottom: 12 },
-    atab: { flex: 1, padding: 6, borderRadius: 18, borderWidth: 1, borderColor: C.border2, backgroundColor: C.surface, alignItems: 'center' },
-    atab_on: { borderColor: C.text, backgroundColor: C.surface },
-    yrBox: { backgroundColor: C.surface, borderRadius: 12, padding: 12, marginBottom: 8, borderWidth: 0.5, borderColor: C.border },
+    atab: { flex: 1, padding: 8, borderRadius: 18, borderWidth: 1, borderColor: C.border2, backgroundColor: C.surface1, alignItems: 'center' },
+    atab_on: { borderColor: C.accent, backgroundColor: C.accentBg },
+    yrBox: { ...glossyCard(C), borderRadius: 16, padding: 14, marginBottom: 10 },
   });
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['top']}>
-      <View style={{ padding: SPACING.lg, backgroundColor: C.surface, borderBottomWidth: 0.5, borderBottomColor: C.border }}>
-        <Text style={{ fontSize: 17, fontWeight: '700', color: C.text }}>Home</Text>
+      <View style={{ backgroundColor: C.surface, borderBottomWidth: 0.5, borderBottomColor: C.border }}>
+        <WebContainer style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: SPACING.lg }}>
+          <Text style={{ fontSize: 17, fontWeight: '700', color: C.text }}>Home</Text>
+          <TouchableOpacity onPress={() => setShowForm(true)} style={{ backgroundColor: C.accent, borderRadius: 20, paddingVertical: 5, paddingHorizontal: 12 }}>
+            <Text style={{ fontSize: 11, fontWeight: '700', color: '#fff' }}>+ Add Bill</Text>
+          </TouchableOpacity>
+        </WebContainer>
       </View>
       <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 80 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadAll(true)} />}>
+        <WebContainer>
         {/* Hero */}
         <View style={s.hero}>
           <Text style={s.heroLbl}>Total this month</Text>
@@ -93,6 +120,36 @@ export default function HomeScreen() {
           <StatCard label="UPI spend" value={fmt(curUPI)} />
         </View>
 
+        {/* Recent Bills */}
+        {BILLS.length > 0 && (
+          <View style={{ marginBottom: 14 }}>
+            <SectionHeader label="Recent bills" />
+            <View style={{ ...glossyCard(C), borderRadius: 16, overflow: 'hidden' }}>
+              {[...BILLS].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5).map((b, i) => {
+                const cs = catStyle(b.category);
+                return (
+                  <View key={b.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderTopWidth: i === 0 ? 0 : 0.5, borderTopColor: C.border }}>
+                    <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: cs.bg, alignItems: 'center', justifyContent: 'center' }}>
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: cs.text }}>{b.category.slice(0, 2)}</Text>
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '600', color: C.text }} numberOfLines={1}>{b.desc}</Text>
+                      <Text style={{ fontSize: 10, color: C.text3 }}>{b.date} · {b.splits.map(sp => sp.person_name).join(', ') || b.category}</Text>
+                    </View>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: b.paid ? C.green : C.danger }}>{fmt(b.amount)}</Text>
+                    <TouchableOpacity
+                      onPress={() => { togglePaid(b.id, b.paid); Haptics.tapLight(); }}
+                      style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, backgroundColor: b.paid ? C.greenBg : C.orangeBg }}
+                    >
+                      <Text style={{ fontSize: 10, fontWeight: '600', color: b.paid ? C.green : C.orange }}>{b.paid ? '✓ Paid' : '⏳ Due'}</Text>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
         {/* Analytics */}
         <View style={{ borderTopWidth: 0.5, borderTopColor: C.border, marginBottom: 12 }} />
         <Text style={{ fontSize: 16, fontWeight: '700', color: C.text, marginBottom: 12 }}>Analytics</Text>
@@ -121,7 +178,7 @@ export default function HomeScreen() {
                 <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 80 }}>
                   {mons.map((m, i) => { const t = mTots[i]; const h = Math.max(t > 0 ? 3 : 1, Math.round((t / mMax) * 74)); const isCur = m.y === now.getFullYear() && m.m === now.getMonth(); const isSel = yrSel === i;
                     return <TouchableOpacity key={i} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end' }} onPress={() => t > 0 && setYrSel(yrSel === i ? null : i)}>
-                      <View style={{ width: '100%', height: h, borderTopLeftRadius: 2, borderTopRightRadius: 2, backgroundColor: isSel ? '#1a1a18' : isCur ? '#1a6ef5' : t > 0 ? '#b8ccdd' : '#eee' }} />
+                      <View style={{ width: '100%', height: h, borderTopLeftRadius: 2, borderTopRightRadius: 2, backgroundColor: isSel ? C.text : isCur ? C.accent : t > 0 ? C.border2 : C.surface2 }} />
                       <Text style={{ fontSize: 7, color: isCur || isSel ? '#1a6ef5' : C.text3, marginTop: 2 }}>{m.lbl}</Text>
                     </TouchableOpacity>;
                   })}
@@ -216,7 +273,15 @@ export default function HomeScreen() {
               </View>
             </View>);
         })()}
+        </WebContainer>
       </ScrollView>
+      <BillFormModal
+        visible={showForm}
+        onClose={() => setShowForm(false)}
+        editBill={null}
+        upiApps={upiApps}
+        onUpiAppsChange={setUpiApps}
+      />
     </SafeAreaView>
   );
 }

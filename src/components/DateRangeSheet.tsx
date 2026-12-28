@@ -72,5 +72,5 @@ const styles = (C: any) => StyleSheet.create({
   cancelBtn: { flex: 1, padding: 13, borderRadius: RADIUS.md, borderWidth: 1, borderColor: C.border2, backgroundColor: C.surface1, alignItems: 'center' },
   cancelTxt: { color: C.text2, fontSize: 14, fontWeight: '600' },
   applyBtn: { flex: 1, padding: 13, borderRadius: RADIUS.md, backgroundColor: C.text, alignItems: 'center' },
-  applyTxt: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  applyTxt: { color: C.bg, fontSize: 14, fontWeight: '700' },
 });

@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, Alert, RefreshControl } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, RefreshControl, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColors } from '../lib/ThemeContext';
 import { SPACING, fmt, catStyle } from '../lib/theme';
 import { useBillStore, useStoreActions } from '../store/billStore';
 import type { DateRange } from '../lib/types';
-import { StatCard } from './UI';
+import { StatCard, WebContainer } from './UI';
 import DateRangeSheet from './DateRangeSheet';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system';
@@ -21,8 +21,8 @@ export default function StatementsScreen() {
   const [filter, setFilter] = useState('all');
 
   let list = BILLS.filter(b => b.date >= range.from && b.date <= range.to).sort((a, b) => b.date.localeCompare(a.date));
-  if (filter === 'CC') list = list.filter(b => b.pay_type === 'Credit Card');
-  if (filter === 'UPI') list = list.filter(b => b.pay_type === 'UPI');
+  if (filter === 'cc') list = list.filter(b => b.pay_type === 'Credit Card');
+  if (filter === 'upi') list = list.filter(b => b.pay_type === 'UPI');
   if (filter === 'paid') list = list.filter(b => b.paid);
   if (filter === 'due') list = list.filter(b => !b.paid);
 
@@ -31,8 +31,18 @@ export default function StatementsScreen() {
 
   async function exportCSV() {
     const header = 'Description,Category,Date,Amount,Payment,UPI App,Persons,Paid\n';
-    const rows = list.map(b => `"${b.desc}","${b.category}","${b.date}",${b.amount},"${b.pay_type}","${b.upi_app || ''}","${b.splits.map(s => s.person_name).join(';')}",${b.paid}`).join('\n');
+    const rows = list.map(b => `"${b.desc.replace(/"/g, '""')}","${b.category}","${b.date}",${b.amount},"${b.pay_type}","${b.upi_app || ''}","${b.splits.map(s => `${s.person_name}:${s.amount}`).join('; ')}",${b.paid}`).join('\n');
     const csv = header + rows;
+    if (Platform.OS === 'web') {
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `BillSplit_Statements_${range.from}_to_${range.to}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
     const path = FileSystem.cacheDirectory + 'BillSplit_Statements.csv';
     await FileSystem.writeAsStringAsync(path, csv, { encoding: FileSystem.EncodingType.UTF8 });
     await Sharing.shareAsync(path, { mimeType: 'text/csv' });
@@ -42,30 +52,32 @@ export default function StatementsScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['top']}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: SPACING.lg, backgroundColor: C.surface, borderBottomWidth: 0.5, borderBottomColor: C.border }}>
-        <Text style={{ fontSize: 17, fontWeight: '700', color: C.text }}>Statements</Text>
-        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-          <TouchableOpacity onPress={() => setShowDR(true)} style={{ borderWidth: 1, borderColor: C.border2, borderRadius: 20, paddingVertical: 5, paddingHorizontal: 11 }}>
-            <Text style={{ fontSize: 11, color: C.text }}>📅 {drLabel}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={exportCSV} style={{ width: 30, height: 30, borderRadius: 15, borderWidth: 0.5, borderColor: C.border2, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: C.text2, fontSize: 14 }}>↓</Text>
-          </TouchableOpacity>
-        </View>
+      <View style={{ backgroundColor: C.surface, borderBottomWidth: 0.5, borderBottomColor: C.border }}>
+        <WebContainer style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: SPACING.lg }}>
+          <Text style={{ fontSize: 17, fontWeight: '700', color: C.text }}>Statements</Text>
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <TouchableOpacity onPress={() => setShowDR(true)} style={{ borderWidth: 1, borderColor: C.border2, borderRadius: 20, paddingVertical: 5, paddingHorizontal: 11 }}>
+              <Text style={{ fontSize: 11, color: C.text }}>📅 {drLabel}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={exportCSV} style={{ paddingHorizontal: 10, height: 30, borderRadius: 15, borderWidth: 0.5, borderColor: C.border2, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 4 }}>
+              <Text style={{ color: C.text2, fontSize: 12, fontWeight: '600' }}>↓ CSV</Text>
+            </TouchableOpacity>
+          </View>
+        </WebContainer>
       </View>
-      <View style={{ flexDirection: 'row', gap: 6, padding: SPACING.sm, paddingHorizontal: 14 }}>
+      <WebContainer style={{ flexDirection: 'row', gap: 6, padding: SPACING.sm, paddingHorizontal: 14 }}>
         {['All', 'CC', 'UPI', 'Paid', 'Due'].map(f => (
           <TouchableOpacity key={f} onPress={() => setFilter(f.toLowerCase())} style={{ paddingHorizontal: 11, paddingVertical: 4, borderRadius: 20, borderWidth: 1, borderColor: filter === f.toLowerCase() ? C.text : C.border2, backgroundColor: filter === f.toLowerCase() ? C.text : C.surface }}>
-            <Text style={{ fontSize: 11, color: filter === f.toLowerCase() ? '#fff' : C.text2 }}>{f}</Text>
+            <Text style={{ fontSize: 11, color: filter === f.toLowerCase() ? C.bg : C.text2 }}>{f}</Text>
           </TouchableOpacity>
         ))}
-      </View>
+      </WebContainer>
       <FlatList
         data={list}
         keyExtractor={b => b.id}
         contentContainerStyle={{ paddingBottom: 80 }}
         ListHeaderComponent={
-          <View style={{ padding: 12, backgroundColor: C.surface1, borderBottomWidth: 0.5, borderBottomColor: C.border }}>
+          <WebContainer style={{ padding: 12, backgroundColor: C.surface1, borderBottomWidth: 0.5, borderBottomColor: C.border }}>
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
               <StatCard label="Total" value={fmt(total)} />
               <StatCard label="Bills" value={String(list.length)} />
@@ -74,13 +86,13 @@ export default function StatementsScreen() {
               <StatCard label="✓ Paid" value={fmt(paid)} variant="green" />
               <StatCard label="⏳ Due" value={fmt(total - paid)} variant="orange" />
             </View>
-          </View>
+          </WebContainer>
         }
         ListEmptyComponent={<Text style={{ textAlign: 'center', padding: 24, color: C.text3 }}>No statements in this range</Text>}
         renderItem={({ item: b }) => {
           const cs = catStyle(b.category);
           return (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, backgroundColor: C.surface, borderBottomWidth: 0.5, borderBottomColor: C.border }}>
+            <WebContainer style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, backgroundColor: C.surface, borderBottomWidth: 0.5, borderBottomColor: C.border }}>
               <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: cs.bg, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Text style={{ fontSize: 9, fontWeight: '700', color: cs.text }}>{b.category.slice(0, 2)}</Text></View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ fontSize: 12, fontWeight: '600', color: C.text }} numberOfLines={1}>{b.desc}</Text>
@@ -93,7 +105,7 @@ export default function StatementsScreen() {
                   <View style={{ backgroundColor: b.paid ? C.greenBg : C.orangeBg, borderRadius: 8, paddingHorizontal: 5, paddingVertical: 1 }}><Text style={{ fontSize: 9, fontWeight: '600', color: b.paid ? C.green : C.orange }}>{b.paid ? '✓' : '⏳'}</Text></View>
                 </View>
               </View>
-            </View>
+            </WebContainer>
           );
         }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadAll(true)} />}

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
+import { useShallow } from 'zustand/react/shallow';
 import type { BillWithSplits, Category, Person, DateRange } from '../lib/types';
 import {
   fetchBills, fetchCategories, fetchPersons,
@@ -117,13 +118,13 @@ export const useBillStore = create<BillStore>()(
 export const useBills        = () => useBillStore(s => s.bills);
 export const useCategories   = () => useBillStore(s => s.categories);
 export const usePersons      = () => useBillStore(s => s.persons);
-export const useTotals       = () => useBillStore(s => ({ totalSpent: s.totalSpent, totalPaid: s.totalPaid, totalDue: s.totalDue }));
+export const useTotals       = () => useBillStore(useShallow(s => ({ totalSpent: s.totalSpent, totalPaid: s.totalPaid, totalDue: s.totalDue })));
 export const useDateRange    = () => useBillStore(s => s.dateRange);
-export const useStoreLoading = () => useBillStore(s => ({ loading: s.loading, refreshing: s.refreshing }));
+export const useStoreLoading = () => useBillStore(useShallow(s => ({ loading: s.loading, refreshing: s.refreshing })));
 export const useIsOffline    = () => useBillStore(s => s.isOffline);
-export const useStoreActions = () => useBillStore(s => ({
+export const useStoreActions = () => useBillStore(useShallow(s => ({
   loadAll: s.loadAll, togglePaid: s.togglePaid, saveBill: s.saveBill,
   removeBill: s.removeBill, addCategory: s.addCategory, removeCategory: s.removeCategory,
   addPerson: s.addPerson, removePerson: s.removePerson,
   setDateRange: s.setDateRange, clearError: s.clearError,
-}));
+})));

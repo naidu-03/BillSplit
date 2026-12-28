@@ -2,10 +2,10 @@ import React, { useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColors } from '../lib/ThemeContext';
-import { SPACING, fmt, catStyle } from '../lib/theme';
+import { SPACING, fmt, catStyle, glossyCard } from '../lib/theme';
 import { useBillStore, useStoreActions, useCategories } from '../store/billStore';
 import type { DateRange } from '../lib/types';
-import { StatCard, SectionHeader } from './UI';
+import { StatCard, SectionHeader, WebContainer } from './UI';
 import DateRangeSheet from './DateRangeSheet';
 
 export default function CategoriesScreen() {
@@ -20,8 +20,8 @@ export default function CategoriesScreen() {
   const [expanded, setExpanded] = useState<string | null>(null);
 
   let list = BILLS.filter(b => b.date >= range.from && b.date <= range.to);
-  if (filter === 'CC') list = list.filter(b => b.pay_type === 'Credit Card');
-  if (filter === 'UPI') list = list.filter(b => b.pay_type === 'UPI');
+  if (filter === 'cc') list = list.filter(b => b.pay_type === 'Credit Card');
+  if (filter === 'upi') list = list.filter(b => b.pay_type === 'UPI');
 
   const total = list.reduce((s, b) => s + b.amount, 0);
   const catMap: Record<string, { total: number; cc: number; upi: number; bills: typeof list }> = {};
@@ -36,20 +36,23 @@ export default function CategoriesScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['top']}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: SPACING.lg, backgroundColor: C.surface, borderBottomWidth: 0.5, borderBottomColor: C.border }}>
-        <Text style={{ fontSize: 17, fontWeight: '700', color: C.text }}>Categories</Text>
-        <TouchableOpacity onPress={() => setShowDR(true)} style={{ borderWidth: 1, borderColor: C.border2, borderRadius: 20, paddingVertical: 5, paddingHorizontal: 11 }}>
-          <Text style={{ fontSize: 11, color: C.text }}>📅 {drLabel}</Text>
-        </TouchableOpacity>
+      <View style={{ backgroundColor: C.surface, borderBottomWidth: 0.5, borderBottomColor: C.border }}>
+        <WebContainer style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: SPACING.lg }}>
+          <Text style={{ fontSize: 17, fontWeight: '700', color: C.text }}>Categories</Text>
+          <TouchableOpacity onPress={() => setShowDR(true)} style={{ borderWidth: 1, borderColor: C.border2, borderRadius: 20, paddingVertical: 5, paddingHorizontal: 11 }}>
+            <Text style={{ fontSize: 11, color: C.text }}>📅 {drLabel}</Text>
+          </TouchableOpacity>
+        </WebContainer>
       </View>
-      <View style={{ flexDirection: 'row', gap: 6, padding: SPACING.sm, paddingHorizontal: 14 }}>
+      <WebContainer style={{ flexDirection: 'row', gap: 6, padding: SPACING.sm, paddingHorizontal: 14 }}>
         {['All', 'CC', 'UPI'].map(f => (
           <TouchableOpacity key={f} onPress={() => setFilter(f.toLowerCase())} style={{ paddingHorizontal: 14, paddingVertical: 4, borderRadius: 20, borderWidth: 1, borderColor: filter === f.toLowerCase() ? C.text : C.border2, backgroundColor: filter === f.toLowerCase() ? C.text : C.surface }}>
-            <Text style={{ fontSize: 12, color: filter === f.toLowerCase() ? '#fff' : C.text2 }}>{f}</Text>
+            <Text style={{ fontSize: 12, color: filter === f.toLowerCase() ? C.bg : C.text2 }}>{f}</Text>
           </TouchableOpacity>
         ))}
-      </View>
+      </WebContainer>
       <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: 80 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadAll(true)} />}>
+        <WebContainer>
         <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
           <StatCard label="Total spent" value={fmt(total)} />
           <StatCard label="Bills" value={String(list.length)} />
@@ -59,7 +62,7 @@ export default function CategoriesScreen() {
         {Object.entries(catMap).sort((a, b) => b[1].total - a[1].total).map(([cat, d]) => {
           const cs = catStyle(cat); const pct = total > 0 ? Math.round(d.total / total * 100) : 0; const isO = expanded === cat;
           return (
-            <View key={cat} style={{ backgroundColor: C.surface, borderRadius: 12, marginBottom: 8, borderWidth: 0.5, borderColor: C.border, overflow: 'hidden' }}>
+            <View key={cat} style={{ ...glossyCard(C), borderRadius: 16, marginBottom: 10, overflow: 'hidden' }}>
               <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 }} onPress={() => setExpanded(isO ? null : cat)}>
                 <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: cs.bg, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 10, fontWeight: '700', color: cs.text }}>{cat.slice(0, 2)}</Text></View>
                 <View style={{ flex: 1 }}>
@@ -82,6 +85,7 @@ export default function CategoriesScreen() {
             </View>
           );
         })}
+        </WebContainer>
       </ScrollView>
       <DateRangeSheet visible={showDR} current={range} onClose={() => setShowDR(false)} onApply={r => { setRange(r); setShowDR(false); }} />
     </SafeAreaView>
