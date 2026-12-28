@@ -1,0 +1,244 @@
+import React, { useState, useEffect } from 'react';
+import {
+  View, Text, TextInput, TouchableOpacity, ScrollView,
+  Modal, StyleSheet, Platform, KeyboardAvoidingView,
+} from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { useColors } from '../lib/ThemeContext';
+import { RADIUS, SPACING } from '../lib/theme';
+import type { BillWithSplits } from '../lib/types';
+import { useCategories, usePersons, useStoreActions } from '../store/billStore';
+import * as Haptics from '../lib/haptics';
+
+interface Props {
+  visible: boolean;
+  onClose: () => void;
+  editBill?: BillWithSplits | null;  /* null/undefined = add mode, object = edit mode */
+  upiApps: string[];
+  onUpiAppsChange: (apps: string[]) => void;
+}
+
+export default function BillFormModal({ visible, onClose, editBill, upiApps, onUpiAppsChange }: Props) {
+  const C = useColors();
+  const categories = useCategories();
+  const persons = usePersons();
+  const { saveBill, addCategory, addPerson } = useStoreActions();
+
+  const isEdit = !!editBill;
+
+  /* form state */
+  const [desc, setDesc] = useState('');
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(new Date());
+  const [showDate, setShowDate] = useState(false);
+  const [selCat, setSelCat] = useState('');
+  const [payType, setPayType] = useState<'Credit Card' | 'UPI'>('Credit Card');
+  const [selUpi, setSelUpi] = useState('');
+  const [selPers, setSelPers] = useState<string[]>([]);
+  const [newCat, setNewCat] = useState('');
+  const [newPer, setNewPer] = useState('');
+  const [newUpi, setNewUpi] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  /* Pre-fill when editing */
+  useEffect(() => {
+    if (visible) {
+      if (editBill) {
+        setDesc(editBill.desc);
+        setAmount(String(editBill.amount));
+        setDate(new Date(editBill.date + 'T00:00'));
+        setSelCat(editBill.category);
+        setPayType(editBill.pay_type);
+        setSelUpi(editBill.upi_app || '');
+        setSelPers(editBill.splits.map(s => s.person_name));
+      } else {
+        setDesc(''); setAmount(''); setDate(new Date());
+        setSelCat(''); setPayType('Credit Card'); setSelUpi(''); setSelPers([]);
+      }
+      setNewCat(''); setNewPer(''); setNewUpi(''); setError('');
+    }
+  }, [visible, editBill]);
+
+  function isoDate(d: Date) {
+    return d.toISOString().split('T')[0];
+  }
+
+  function togglePer(name: string) {
+    setSelPers(prev => prev.includes(name) ? prev.filter(p => p !== name) : [...prev, name]);
+    Haptics.select();
+  }
+
+  async function handleSave() {
+    if (!desc.trim()) { setError('Enter a description'); return; }
+    const amt = parseFloat(amount);
+    if (!amt || amt <= 0) { setError('Enter a valid amount'); return; }
+    if (!selCat) { setError('Select a category'); return; }
+    if (!selPers.length) { setError('Select at least one person'); return; }
+    if (payType === 'UPI' && !selUpi) { setError('Select a UPI app'); return; }
+
+    const share = Math.floor(amt / selPers.length);
+    const rem = amt - share * selPers.length;
+    const splits = selPers.map((p, i) => ({ person_name: p, amount: share + (i === 0 ? rem : 0) }));
+
+    const billData = {
+      desc: desc.trim(), amount: amt, category: selCat,
+      date: isoDate(date), pay_type: payType,
+      upi_app: payType === 'UPI' ? selUpi : null,
+      paid: editBill?.paid ?? false,
+      is_recurring: editBill?.is_recurring ?? false,
+      recurrence: editBill?.recurrence ?? null,
+      next_due: editBill?.next_due ?? null,
+    };
+
+    setSaving(true);
+    try {
+      await saveBill(billData, splits, editBill?.id);
+      Haptics.success();
+      onClose();
+    } catch {
+      setError('Failed to save. Try again.');
+      Haptics.error();
+    } finally { setSaving(false); }
+  }
+
+  async function handleAddCat() {
+    const v = newCat.trim();
+    if (!v) return;
+    await addCategory(v);
+    setSelCat(v); setNewCat('');
+  }
+
+  async function handleAddPer() {
+    const v = newPer.trim();
+    if (!v) return;
+    await addPerson(v);
+    setSelPers(prev => [...prev, v]); setNewPer('');
+  }
+
+  function handleAddUpi() {
+    const v = newUpi.trim();
+    if (!v) return;
+    if (!upiApps.includes(v)) onUpiAppsChange([...upiApps, v]);
+    setSelUpi(v); setNewUpi('');
+  }
+
+  const s = styles(C);
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
+        {/* Header */}
+        <View style={s.hdr}>
+          <TouchableOpacity onPress={onClose}><Text style={{ color: C.text2, fontSize: 15 }}>Cancel</Text></TouchableOpacity>
+          <Text style={s.title}>{isEdit ? 'Edit bill' : 'Add bill'}</Text>
+          <TouchableOpacity onPress={handleSave}>
+            <Text style={{ color: C.accent, fontSize: 15, fontWeight: '700' }}>{saving ? '...' : isEdit ? 'Update' : 'Save'}</Text>
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: SPACING.lg, paddingBottom: 60 }}>
+          {error ? <View style={s.errBox}><Text style={s.errTxt}>{error}</Text></View> : null}
+
+          {/* Description */}
+          <Text style={s.lbl}>Description</Text>
+          <TextInput style={s.input} value={desc} onChangeText={setDesc} placeholder="e.g. Dinner at Novotel" placeholderTextColor={C.text3} />
+
+          {/* Amount */}
+          <Text style={s.lbl}>Amount (₹)</Text>
+          <TextInput style={s.input} value={amount} onChangeText={setAmount} keyboardType="numeric" placeholder="0" placeholderTextColor={C.text3} />
+
+          {/* Date */}
+          <Text style={s.lbl}>Date</Text>
+          <TouchableOpacity style={s.input} onPress={() => setShowDate(true)}>
+            <Text style={{ color: C.text, fontSize: 15 }}>{date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</Text>
+          </TouchableOpacity>
+          {showDate && (
+            <DateTimePicker value={date} mode="date" display="default" onChange={(_, d) => { setShowDate(false); if (d) setDate(d); }} maximumDate={new Date()} />
+          )}
+
+          {/* Category */}
+          <Text style={s.lbl}>Category <Text style={s.hint}>· tap again to deselect</Text></Text>
+          <View style={s.chips}>
+            {[...categories.map(c => c.name), ...( categories.map(c=>c.name).includes(selCat)||!selCat ? [] : [selCat])].filter((v,i,a)=>a.indexOf(v)===i).map(name => (
+              <TouchableOpacity key={name} onPress={() => { setSelCat(selCat === name ? '' : name); Haptics.select(); }}
+                style={[s.chip, selCat === name && s.chipSel]}>
+                <Text style={[s.chipTxt, selCat === name && s.chipTxtSel]}>{name}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <View style={s.addRow}>
+            <TextInput style={[s.input, { flex: 1, marginBottom: 0 }]} value={newCat} onChangeText={setNewCat} placeholder="New category" placeholderTextColor={C.text3} />
+            <TouchableOpacity style={s.addBtn} onPress={handleAddCat}><Text style={s.addBtnTxt}>Add</Text></TouchableOpacity>
+          </View>
+
+          {/* Payment type */}
+          <Text style={s.lbl}>Payment type</Text>
+          <View style={s.chips}>
+            {(['Credit Card', 'UPI'] as const).map(p => (
+              <TouchableOpacity key={p} onPress={() => { setPayType(p); setSelUpi(''); Haptics.select(); }} style={[s.chip, payType === p && s.chipSel]}>
+                <Text style={[s.chipTxt, payType === p && s.chipTxtSel]}>{p === 'Credit Card' ? 'CC' : 'UPI'}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* UPI app */}
+          {payType === 'UPI' && (
+            <>
+              <Text style={s.lbl}>UPI app</Text>
+              <View style={s.chips}>
+                {upiApps.map(u => (
+                  <TouchableOpacity key={u} onPress={() => { setSelUpi(selUpi === u ? '' : u); Haptics.select(); }} style={[s.chip, selUpi === u && s.chipSel]}>
+                    <Text style={[s.chipTxt, selUpi === u && s.chipTxtSel]}>{u}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <View style={s.addRow}>
+                <TextInput style={[s.input, { flex: 1, marginBottom: 0 }]} value={newUpi} onChangeText={setNewUpi} placeholder="New UPI app" placeholderTextColor={C.text3} />
+                <TouchableOpacity style={s.addBtn} onPress={handleAddUpi}><Text style={s.addBtnTxt}>Add</Text></TouchableOpacity>
+              </View>
+            </>
+          )}
+
+          {/* Persons */}
+          <Text style={s.lbl}>Persons</Text>
+          <View style={s.chips}>
+            {persons.map(p => (
+              <TouchableOpacity key={p.id} onPress={() => togglePer(p.name)} style={[s.chip, selPers.includes(p.name) && s.chipSel]}>
+                <Text style={[s.chipTxt, selPers.includes(p.name) && s.chipTxtSel]}>{p.name}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <View style={s.addRow}>
+            <TextInput style={[s.input, { flex: 1, marginBottom: 0 }]} value={newPer} onChangeText={setNewPer} placeholder="New person" placeholderTextColor={C.text3} />
+            <TouchableOpacity style={s.addBtn} onPress={handleAddPer}><Text style={s.addBtnTxt}>Add</Text></TouchableOpacity>
+          </View>
+
+          {/* Save button */}
+          <TouchableOpacity style={s.saveBtn} onPress={handleSave}>
+            <Text style={s.saveTxt}>{saving ? 'Saving...' : isEdit ? 'Update bill' : 'Save bill'}</Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const styles = (C: any) => StyleSheet.create({
+  hdr: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: SPACING.lg, borderBottomWidth: 0.5, borderBottomColor: C.border, backgroundColor: C.surface },
+  title: { fontSize: 16, fontWeight: '700', color: C.text },
+  lbl: { fontSize: 12, color: C.text2, fontWeight: '600', marginTop: 14, marginBottom: 5 },
+  hint: { fontSize: 10, color: C.text3, fontWeight: '400' },
+  input: { backgroundColor: C.surface1, borderRadius: RADIUS.md, padding: 12, fontSize: 15, color: C.text, marginBottom: 4, borderWidth: 0.5, borderColor: C.border, justifyContent: 'center' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 },
+  chip: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, borderWidth: 1, borderColor: C.border2, backgroundColor: C.surface },
+  chipSel: { backgroundColor: C.text, borderColor: C.text },
+  chipTxt: { fontSize: 13, color: C.text2 },
+  chipTxtSel: { color: '#fff' },
+  addRow: { flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 4 },
+  addBtn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: RADIUS.md, backgroundColor: C.accent },
+  addBtnTxt: { color: '#fff', fontSize: 13, fontWeight: '600' },
+  errBox: { backgroundColor: C.dangerBg, borderRadius: RADIUS.md, padding: 10, marginBottom: 12 },
+  errTxt: { color: C.danger, fontSize: 13 },
+  saveBtn: { backgroundColor: C.text, borderRadius: RADIUS.md, padding: 16, alignItems: 'center', marginTop: 20 },
+  saveTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
+});

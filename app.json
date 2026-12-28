@@ -1,0 +1,55 @@
+{
+  "expo": {
+    "name": "BillSplit",
+    "slug": "billsplit",
+    "version": "1.5.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#111111"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "in.yourname.billsplit",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Take photos of receipts to attach to bills.",
+        "NSPhotoLibraryUsageDescription": "Attach receipt photos from your library.",
+        "NSPhotoLibraryAddUsageDescription": "Save receipt photos to your library."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#111111"
+      },
+      "package": "in.yourname.billsplit",
+      "permissions": [
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE",
+        "RECEIVE_BOOT_COMPLETED",
+        "VIBRATE",
+        "POST_NOTIFICATIONS"
+      ]
+    },
+    "scheme": "billsplit",
+    "plugins": [
+      "expo-router",
+      ["@react-native-community/datetimepicker", { "android": {} }],
+      [
+        "expo-notifications",
+        { "icon": "./assets/icon.png", "color": "#111111", "sounds": [] }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow BillSplit to attach receipt photos to your bills.",
+          "cameraPermission": "Allow BillSplit to take receipt photos."
+        }
+      ]
+    ]
+  }
+}
