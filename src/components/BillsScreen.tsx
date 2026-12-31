@@ -92,7 +92,10 @@ export default function BillsScreen() {
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.cardDesc} numberOfLines={1}>{b.desc}</Text>
-            <Text style={s.cardSub}>{b.splits.map(s => s.person_name).join(' · ')}</Text>
+            <Text style={s.cardSub} numberOfLines={1}>
+              {new Date(b.date + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+              {b.splits.length ? ` · ${b.splits.map(s => s.person_name).join(' · ')}` : ''}
+            </Text>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={s.cardAmt}>{fmt(b.amount)}</Text>

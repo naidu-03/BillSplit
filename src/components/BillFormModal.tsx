@@ -38,6 +38,7 @@ export default function BillFormModal({ visible, onClose, editBill, upiApps, onU
   const [cashbackPct, setCashbackPct] = useState<number>(0);
   const [newCashback, setNewCashback] = useState('');
   const [date, setDate] = useState(new Date());
+  const [dateStr, setDateStr] = useState(() => new Date().toISOString().split('T')[0]);
   const [showDate, setShowDate] = useState(false);
   const [selCat, setSelCat] = useState('');
   const [payType, setPayType] = useState<'Credit Card' | 'UPI'>('Credit Card');
@@ -57,12 +58,14 @@ export default function BillFormModal({ visible, onClose, editBill, upiApps, onU
         setAmount(String(editBill.amount));
         setCashbackPct(0);
         setDate(new Date(editBill.date + 'T00:00'));
+        setDateStr(editBill.date);
         setSelCat(editBill.category);
         setPayType(editBill.pay_type);
         setSelUpi(editBill.upi_app || '');
         setSelPers(editBill.splits.map(s => s.person_name));
       } else {
-        setDesc(''); setAmount(''); setCashbackPct(0); setDate(new Date());
+        const today = new Date();
+        setDesc(''); setAmount(''); setCashbackPct(0); setDate(today); setDateStr(isoDate(today));
         setSelCat(''); setPayType('Credit Card'); setSelUpi(''); setSelPers([]);
       }
       setNewCat(''); setNewPer(''); setNewUpi(''); setNewCashback(''); setError('');
@@ -105,6 +108,10 @@ export default function BillFormModal({ visible, onClose, editBill, upiApps, onU
     if (!amt || amt <= 0) { setError('Enter a valid amount'); return; }
     const finalAmt = Math.max(0, Math.round((amt * (100 - cashbackPct)) / 100 * 100) / 100);
     if (finalAmt <= 0) { setError('Net amount after cashback must be greater than 0'); return; }
+    if (Platform.OS === 'web' && !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      setError('Enter a valid date (YYYY-MM-DD)');
+      return;
+    }
     if (!finalCat) { setError('Select or enter a category'); return; }
     if (!finalPers.length) { setError('Select or enter at least one person'); return; }
     if (payType === 'UPI' && !selUpi) { setError('Select a UPI app'); return; }
@@ -115,7 +122,7 @@ export default function BillFormModal({ visible, onClose, editBill, upiApps, onU
 
     const billData = {
       desc: desc.trim(), amount: finalAmt, category: finalCat,
-      date: isoDate(date), pay_type: payType,
+      date: Platform.OS === 'web' ? dateStr : isoDate(date), pay_type: payType,
       upi_app: payType === 'UPI' ? selUpi : null,
       paid: editBill?.paid ?? false,
       is_recurring: editBill?.is_recurring ?? false,
@@ -235,20 +242,45 @@ export default function BillFormModal({ visible, onClose, editBill, upiApps, onU
           )}
 
           {/* Date */}
-          <Text style={s.lbl}>Date</Text>
+          <Text style={s.lbl}>Date <Text style={s.hint}>· type YYYY-MM-DD or pick from calendar</Text></Text>
           {Platform.OS === 'web' ? (
-            <TextInput
-              style={s.input}
-              value={date.toISOString().split('T')[0]}
-              onChangeText={(txt) => {
-                if (/^\d{4}-\d{2}-\d{2}$/.test(txt)) {
-                  const parsed = new Date(txt + 'T00:00:00');
-                  if (!isNaN(parsed.getTime())) setDate(parsed);
-                }
-              }}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor={C.text3}
-            />
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 4 }}>
+              <TextInput
+                style={[s.input, { flex: 1, marginBottom: 0 }]}
+                value={dateStr}
+                onChangeText={(txt) => {
+                  setDateStr(txt);
+                  if (/^\d{4}-\d{2}-\d{2}$/.test(txt)) {
+                    const parsed = new Date(txt + 'T00:00:00');
+                    if (!isNaN(parsed.getTime())) setDate(parsed);
+                  }
+                }}
+                placeholder="YYYY-MM-DD"
+                placeholderTextColor={C.text3}
+              />
+              {React.createElement('input', {
+                type: 'date',
+                value: /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : isoDate(date),
+                onChange: (e: any) => {
+                  const v = e?.target?.value;
+                  if (v) {
+                    setDateStr(v);
+                    const parsed = new Date(v + 'T00:00:00');
+                    if (!isNaN(parsed.getTime())) setDate(parsed);
+                  }
+                },
+                style: {
+                  backgroundColor: C.surface1,
+                  color: C.text,
+                  border: `1px solid ${C.border2}`,
+                  borderRadius: RADIUS.md,
+                  padding: '10px 12px',
+                  fontSize: 14,
+                  cursor: 'pointer',
+                  colorScheme: C.bg === '#060911' ? 'dark' : 'light',
+                },
+              })}
+            </View>
           ) : (
             <>
               <TouchableOpacity style={s.input} onPress={() => setShowDate(true)}>
