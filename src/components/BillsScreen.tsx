@@ -6,11 +6,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColors } from '../lib/ThemeContext';
 import { RADIUS, SPACING, fmt, catStyle, glossyCard } from '../lib/theme';
-import { useBills, useTotals, useDateRange, useStoreActions, useStoreLoading, useIsOffline, useBillStore } from '../store/billStore';
+import { useBills, useTotals, useDateRange, useDatePinned, useStoreActions, useStoreLoading, useIsOffline, useBillStore, shiftRangeMonth } from '../store/billStore';
 import type { BillWithSplits, DateRange } from '../lib/types';
 import BillFormModal from './BillFormModal';
 import DateRangeSheet from './DateRangeSheet';
-import { OfflineBanner, StatCard, Tag, SectionHeader, SkeletonCard, WebContainer } from './UI';
+import { OfflineBanner, StatCard, Tag, SectionHeader, SkeletonCard, WebContainer, DateRangePill } from './UI';
 import { confirmAction } from '../lib/confirm';
 import * as Haptics from '../lib/haptics';
 
@@ -22,7 +22,8 @@ export default function BillsScreen() {
   const bills = useBills();
   const { totalSpent, totalPaid, totalDue } = useTotals();
   const dateRange = useDateRange();
-  const { togglePaid, toggleSplitPaid, removeBill, setDateRange, loadAll, clearError } = useStoreActions();
+  const datePinned = useDatePinned();
+  const { togglePaid, toggleSplitPaid, removeBill, setDateRange, toggleDatePinned, loadAll, clearError } = useStoreActions();
   const { loading, refreshing } = useStoreLoading();
   const isOffline = useIsOffline();
   const storeError = useBillStore(s => s.error);
@@ -164,9 +165,14 @@ export default function BillsScreen() {
         <WebContainer style={s.tb}>
           <Text style={s.tbTitle}>Bills</Text>
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-            <TouchableOpacity style={s.drPill} onPress={() => setShowDR(true)}>
-              <Text style={s.drTxt}>📅 {drLabel}</Text>
-            </TouchableOpacity>
+            <DateRangePill
+              label={drLabel}
+              onOpen={() => setShowDR(true)}
+              onPrev={() => setDateRange(shiftRangeMonth(dateRange, -1))}
+              onNext={() => setDateRange(shiftRangeMonth(dateRange, 1))}
+              pinned={datePinned}
+              onTogglePin={toggleDatePinned}
+            />
             <TouchableOpacity onPress={openAdd} style={{ backgroundColor: C.accent, borderRadius: 20, paddingVertical: 5, paddingHorizontal: 12 }}>
               <Text style={{ fontSize: 11, fontWeight: '700', color: '#fff' }}>+ Add Bill</Text>
             </TouchableOpacity>

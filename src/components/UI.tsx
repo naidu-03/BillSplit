@@ -12,6 +12,66 @@ export function WebContainer({ children, maxWidth = 960, style }: { children: Re
   );
 }
 
+/* ── Date range pill with < > month steppers and optional pin toggle ── */
+export function DateRangePill({
+  label,
+  onOpen,
+  onPrev,
+  onNext,
+  pinned,
+  onTogglePin,
+}: {
+  label: string;
+  onOpen: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+  pinned?: boolean;
+  onTogglePin?: () => void;
+}) {
+  const C = useColors();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <View style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        borderWidth: 1,
+        borderColor: pinned ? C.accent : C.border2,
+        borderRadius: 20,
+        backgroundColor: C.surface1,
+        overflow: 'hidden',
+      }}>
+        <TouchableOpacity onPress={onPrev} style={{ paddingVertical: 5, paddingHorizontal: 9 }}>
+          <Text style={{ fontSize: 12, fontWeight: '700', color: C.text2 }}>{'<'}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={onOpen} style={{ paddingVertical: 5, paddingHorizontal: 6, borderLeftWidth: 0.5, borderRightWidth: 0.5, borderColor: C.border2 }}>
+          <Text style={{ fontSize: 11, color: C.text, fontWeight: '500' }}>📅 {label}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={onNext} style={{ paddingVertical: 5, paddingHorizontal: 9 }}>
+          <Text style={{ fontSize: 12, fontWeight: '700', color: C.text2 }}>{'>'}</Text>
+        </TouchableOpacity>
+      </View>
+      {onTogglePin && (
+        <TouchableOpacity
+          onPress={onTogglePin}
+          accessibilityLabel={pinned ? 'Unpin date range' : 'Fix date range'}
+          style={{
+            width: 28,
+            height: 28,
+            borderRadius: 14,
+            borderWidth: 1,
+            borderColor: pinned ? C.accent : C.border2,
+            backgroundColor: pinned ? C.accent : C.surface1,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Text style={{ fontSize: 12, opacity: pinned ? 1 : 0.65 }}>📌</Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+}
+
 /* ── Stat card ── */
 export function StatCard({ label, value, variant }: { label: string; value: string; variant?: 'default' | 'green' | 'orange' }) {
   const C = useColors();

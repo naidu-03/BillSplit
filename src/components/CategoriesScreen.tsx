@@ -3,9 +3,10 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl } 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColors } from '../lib/ThemeContext';
 import { SPACING, fmt, catStyle, glossyCard } from '../lib/theme';
-import { useBillStore, useStoreActions, useCategories } from '../store/billStore';
+import { useBillStore, useStoreActions, useCategories, shiftRangeMonth } from '../store/billStore';
+import { useIndependentDateRange } from '../lib/useIndependentDateRange';
 import type { DateRange } from '../lib/types';
-import { StatCard, SectionHeader, WebContainer } from './UI';
+import { StatCard, SectionHeader, WebContainer, DateRangePill } from './UI';
 import DateRangeSheet from './DateRangeSheet';
 
 export default function CategoriesScreen() {
@@ -14,12 +15,12 @@ export default function CategoriesScreen() {
   const categories = useCategories();
   const { addCategory, removeCategory, loadAll } = useStoreActions();
   const refreshing = useBillStore(s => s.refreshing);
-  const [range, setRange] = useState<DateRange>({ from: new Date().toISOString().split('T')[0].slice(0, 7) + '-01', to: new Date().toISOString().split('T')[0] });
+  const { range, setRange, pinned: datePinned, togglePin: toggleDatePinned, bills: scopedBills } = useIndependentDateRange('billsplit_pin_categories', BILLS);
   const [showDR, setShowDR] = useState(false);
   const [filter, setFilter] = useState('all');
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  let list = BILLS.filter(b => b.date >= range.from && b.date <= range.to);
+  let list = scopedBills;
   if (filter === 'cc') list = list.filter(b => b.pay_type === 'Credit Card');
   if (filter === 'upi') list = list.filter(b => b.pay_type === 'UPI');
 
@@ -39,9 +40,14 @@ export default function CategoriesScreen() {
       <View style={{ backgroundColor: C.surface, borderBottomWidth: 0.5, borderBottomColor: C.border }}>
         <WebContainer style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: SPACING.lg }}>
           <Text style={{ fontSize: 17, fontWeight: '700', color: C.text }}>Categories</Text>
-          <TouchableOpacity onPress={() => setShowDR(true)} style={{ borderWidth: 1, borderColor: C.border2, borderRadius: 20, paddingVertical: 5, paddingHorizontal: 11 }}>
-            <Text style={{ fontSize: 11, color: C.text }}>📅 {drLabel}</Text>
-          </TouchableOpacity>
+          <DateRangePill
+            label={drLabel}
+            onOpen={() => setShowDR(true)}
+            onPrev={() => setRange(r => shiftRangeMonth(r, -1))}
+            onNext={() => setRange(r => shiftRangeMonth(r, 1))}
+            pinned={datePinned}
+            onTogglePin={toggleDatePinned}
+          />
         </WebContainer>
       </View>
       <WebContainer style={{ flexDirection: 'row', gap: 6, padding: SPACING.sm, paddingHorizontal: 14 }}>

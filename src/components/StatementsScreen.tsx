@@ -3,9 +3,9 @@ import { View, Text, FlatList, TouchableOpacity, RefreshControl, Platform } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColors } from '../lib/ThemeContext';
 import { SPACING, fmt, catStyle } from '../lib/theme';
-import { useBillStore, useStoreActions } from '../store/billStore';
+import { useBillStore, useStoreActions, defaultRange, shiftRangeMonth } from '../store/billStore';
 import type { DateRange } from '../lib/types';
-import { StatCard, WebContainer } from './UI';
+import { StatCard, WebContainer, DateRangePill } from './UI';
 import DateRangeSheet from './DateRangeSheet';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system';
@@ -15,8 +15,7 @@ export default function StatementsScreen() {
   const BILLS = useBillStore(s => s.bills);
   const { loadAll } = useStoreActions();
   const refreshing = useBillStore(s => s.refreshing);
-  const now = new Date(); const y = now.getFullYear(); const m = String(now.getMonth() + 1).padStart(2, '0');
-  const [range, setRange] = useState<DateRange>({ from: `${y}-${m}-01`, to: `${y}-${m}-${new Date(y, now.getMonth() + 1, 0).getDate()}` });
+  const [range, setRange] = useState<DateRange>(() => defaultRange());
   const [showDR, setShowDR] = useState(false);
   const [filter, setFilter] = useState('all');
 
@@ -56,9 +55,12 @@ export default function StatementsScreen() {
         <WebContainer style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: SPACING.lg }}>
           <Text style={{ fontSize: 17, fontWeight: '700', color: C.text }}>Statements</Text>
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-            <TouchableOpacity onPress={() => setShowDR(true)} style={{ borderWidth: 1, borderColor: C.border2, borderRadius: 20, paddingVertical: 5, paddingHorizontal: 11 }}>
-              <Text style={{ fontSize: 11, color: C.text }}>📅 {drLabel}</Text>
-            </TouchableOpacity>
+            <DateRangePill
+              label={drLabel}
+              onOpen={() => setShowDR(true)}
+              onPrev={() => setRange(r => shiftRangeMonth(r, -1))}
+              onNext={() => setRange(r => shiftRangeMonth(r, 1))}
+            />
             <TouchableOpacity onPress={exportCSV} style={{ paddingHorizontal: 10, height: 30, borderRadius: 15, borderWidth: 0.5, borderColor: C.border2, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 4 }}>
               <Text style={{ color: C.text2, fontSize: 12, fontWeight: '600' }}>↓ CSV</Text>
             </TouchableOpacity>

@@ -1,7 +1,10 @@
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
 import { useShallow } from 'zustand/react/shallow';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { BillWithSplits, Category, Person, DateRange } from '../lib/types';
+
+const PIN_KEY = 'billsplit_pinned_range';
 import {
   fetchBills, fetchCategories, fetchPersons,
   toggleBillPaid as dbTogglePaid,
@@ -18,12 +21,26 @@ function totals(bills: BillWithSplits[]) {
   return { totalSpent, totalPaid, totalDue: totalSpent - totalPaid };
 }
 
-function defaultRange(): DateRange {
+export function defaultRange(): DateRange {
   const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const last = new Date(y, now.getMonth() + 1, 0).getDate();
-  return { from: `${y}-${m}-01`, to: `${y}-${m}-${last}` };
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const start = new Date(now.getFullYear(), now.getMonth(), 15);
+  const end   = new Date(now.getFullYear(), now.getMonth() + 1, 14);
+  return {
+    from: `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`,
+    to:   `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`,
+  };
+}
+
+export function shiftRangeMonth(range: DateRange, delta: number): DateRange {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const shift = (iso: string) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    const lastDay = new Date(y, m - 1 + delta + 1, 0).getDate();
+    const dt = new Date(y, m - 1 + delta, Math.min(d, lastDay));
+    return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+  };
+  return { from: shift(range.from), to: shift(range.to) };
 }
 
 interface BillStore {
@@ -35,10 +52,12 @@ interface BillStore {
   isOffline: boolean;
   error: string | null;
   dateRange: DateRange;
+  datePinned: boolean;
   totalSpent: number;
   totalPaid: number;
   totalDue: number;
   setDateRange: (r: DateRange) => void;
+  toggleDatePinned: () => Promise<void>;
   loadAll: (pull?: boolean) => Promise<void>;
   togglePaid: (id: string, current: boolean) => Promise<void>;
   toggleSplitPaid: (billId: string, splitId: string, currentPaid: boolean) => Promise<void>;
@@ -56,17 +75,50 @@ export const useBillStore = create<BillStore>()(
     bills: [], categories: [], persons: [],
     loading: false, refreshing: false, isOffline: false, error: null,
     dateRange: defaultRange(),
+    datePinned: false,
     totalSpent: 0, totalPaid: 0, totalDue: 0,
 
-    setDateRange: (r) => { set({ dateRange: r }); get().loadAll(); },
+    setDateRange: (r) => {
+      set({ dateRange: r });
+      if (get().datePinned) {
+        AsyncStorage.setItem(PIN_KEY, JSON.stringify({ pinned: true, range: r })).catch(() => {});
+      }
+      get().loadAll();
+    },
+
+    toggleDatePinned: async () => {
+      const next = !get().datePinned;
+      if (next) {
+        set({ datePinned: true });
+        await AsyncStorage.setItem(PIN_KEY, JSON.stringify({ pinned: true, range: get().dateRange })).catch(() => {});
+      } else {
+        const def = defaultRange();
+        set({ datePinned: false, dateRange: def });
+        await AsyncStorage.removeItem(PIN_KEY).catch(() => {});
+        await get().loadAll();
+      }
+    },
 
     loadAll: async (pull = false) => {
-      const { bills, dateRange } = get();
+      const { bills } = get();
+      let activeRange = get().dateRange;
+      if (!pull && !bills.length) {
+        try {
+          const saved = await AsyncStorage.getItem(PIN_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed?.pinned && parsed?.range?.from && parsed?.range?.to) {
+              activeRange = parsed.range;
+              set({ datePinned: true, dateRange: activeRange });
+            }
+          }
+        } catch {}
+      }
       if (pull) set({ refreshing: true });
       else if (!bills.length) set({ loading: true });
       try {
         const [b, c, p] = await Promise.all([
-          fetchBills(dateRange), fetchCategories(), fetchPersons(),
+          fetchBills(activeRange), fetchCategories(), fetchPersons(),
         ]);
         set({ bills: b, categories: c, persons: p, isOffline: false, error: null, ...totals(b) });
       } catch (err) {
@@ -147,11 +199,12 @@ export const useCategories   = () => useBillStore(s => s.categories);
 export const usePersons      = () => useBillStore(s => s.persons);
 export const useTotals       = () => useBillStore(useShallow(s => ({ totalSpent: s.totalSpent, totalPaid: s.totalPaid, totalDue: s.totalDue })));
 export const useDateRange    = () => useBillStore(s => s.dateRange);
+export const useDatePinned   = () => useBillStore(s => s.datePinned);
 export const useStoreLoading = () => useBillStore(useShallow(s => ({ loading: s.loading, refreshing: s.refreshing })));
 export const useIsOffline    = () => useBillStore(s => s.isOffline);
 export const useStoreActions = () => useBillStore(useShallow(s => ({
   loadAll: s.loadAll, togglePaid: s.togglePaid, toggleSplitPaid: s.toggleSplitPaid, saveBill: s.saveBill,
   removeBill: s.removeBill, addCategory: s.addCategory, removeCategory: s.removeCategory,
   addPerson: s.addPerson, removePerson: s.removePerson,
-  setDateRange: s.setDateRange, clearError: s.clearError,
+  setDateRange: s.setDateRange, toggleDatePinned: s.toggleDatePinned, clearError: s.clearError,
 })));

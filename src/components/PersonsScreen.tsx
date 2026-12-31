@@ -3,9 +3,10 @@ import { View, Text, ScrollView, TouchableOpacity, RefreshControl } from 'react-
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColors } from '../lib/ThemeContext';
 import { SPACING, fmt, glossyCard } from '../lib/theme';
-import { useBillStore, useStoreActions } from '../store/billStore';
+import { useBillStore, useStoreActions, shiftRangeMonth } from '../store/billStore';
+import { useIndependentDateRange } from '../lib/useIndependentDateRange';
 import type { DateRange } from '../lib/types';
-import { SectionHeader, StatCard, WebContainer } from './UI';
+import { SectionHeader, StatCard, WebContainer, DateRangePill } from './UI';
 import DateRangeSheet from './DateRangeSheet';
 import * as Haptics from '../lib/haptics';
 
@@ -14,12 +15,9 @@ export default function PersonsScreen() {
   const BILLS = useBillStore(s => s.bills);
   const { loadAll, toggleSplitPaid } = useStoreActions();
   const refreshing = useBillStore(s => s.refreshing);
-  const now = new Date(); const y = now.getFullYear(); const m = String(now.getMonth() + 1).padStart(2, '0');
-  const [range, setRange] = useState<DateRange>({ from: `${y}-${m}-01`, to: `${y}-${m}-${new Date(y, now.getMonth() + 1, 0).getDate()}` });
+  const { range, setRange, pinned: datePinned, togglePin: toggleDatePinned, bills: list } = useIndependentDateRange('billsplit_pin_persons', BILLS);
   const [showDR, setShowDR] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
-
-  const list = BILLS.filter(b => b.date >= range.from && b.date <= range.to);
   const pm: Record<string, { total: number; paid: number; due: number; bills: typeof list }> = {};
   list.forEach(b => {
     b.splits.forEach(s => {
@@ -43,9 +41,14 @@ export default function PersonsScreen() {
       <View style={{ backgroundColor: C.surface, borderBottomWidth: 0.5, borderBottomColor: C.border }}>
         <WebContainer style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: SPACING.lg }}>
           <Text style={{ fontSize: 17, fontWeight: '700', color: C.text }}>Persons</Text>
-          <TouchableOpacity onPress={() => setShowDR(true)} style={{ borderWidth: 1, borderColor: C.border2, borderRadius: 20, paddingVertical: 5, paddingHorizontal: 11 }}>
-            <Text style={{ fontSize: 11, color: C.text }}>📅 {drLabel}</Text>
-          </TouchableOpacity>
+          <DateRangePill
+            label={drLabel}
+            onOpen={() => setShowDR(true)}
+            onPrev={() => setRange(r => shiftRangeMonth(r, -1))}
+            onNext={() => setRange(r => shiftRangeMonth(r, 1))}
+            pinned={datePinned}
+            onTogglePin={toggleDatePinned}
+          />
         </WebContainer>
       </View>
       <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: 80 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadAll(true)} />}>
