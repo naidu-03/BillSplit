@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColors } from '../lib/ThemeContext';
 import { SPACING, fmt, catStyle, glossyCard } from '../lib/theme';
 import { useBillStore, useStoreActions } from '../store/billStore';
+import { fetchBills } from '../lib/db';
+import type { BillWithSplits } from '../lib/types';
 import { StatCard, WebContainer, SectionHeader } from './UI';
 import BillFormModal from './BillFormModal';
 import * as Haptics from '../lib/haptics';
@@ -12,9 +14,11 @@ const DEFAULT_UPI = ['GPay', 'PhonePe', 'Paytm', 'BHIM', 'Cred'];
 
 export default function HomeScreen() {
   const C = useColors();
-  const BILLS = useBillStore(s => s.bills);
+  const storeBills = useBillStore(s => s.bills);
   const { loadAll, togglePaid } = useStoreActions();
   const refreshing = useBillStore(s => s.refreshing);
+  const [allBills, setAllBills] = useState<BillWithSplits[] | null>(null);
+  const [selYear, setSelYear] = useState(() => new Date().getFullYear());
   const [aTab, setATab] = useState<'year' | 'compare' | 'predict'>('year');
   const [selMon, setSelMon] = useState<{ y: number; m: number } | null>(null);
   const [hpf, setHpf] = useState('all');
@@ -23,6 +27,25 @@ export default function HomeScreen() {
   const [upiApps, setUpiApps] = useState(DEFAULT_UPI);
 
   const now = new Date();
+  const isCurrentYear = selYear === now.getFullYear();
+  const refMonth = isCurrentYear ? now.getMonth() : 11;
+
+  const loadHomeBills = useCallback(async () => {
+    const from = `${selYear - 1}-01-01`;
+    const to = `${selYear}-12-31`;
+    try {
+      const data = await fetchBills({ from, to });
+      setAllBills(data);
+    } catch {
+      // keep existing or fallback to storeBills
+    }
+  }, [selYear]);
+
+  useEffect(() => {
+    loadHomeBills();
+  }, [storeBills, loadHomeBills]);
+
+  const BILLS = allBills ?? storeBills;
   const mBills = (y: number, m: number) => {
     const pad = (n: number) => String(n).padStart(2, '0');
     const f = `${y}-${pad(m + 1)}-01`;
@@ -32,16 +55,20 @@ export default function HomeScreen() {
 
   const last12 = () => {
     const a = [];
-    for (let i = 11; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); a.push({ y: d.getFullYear(), m: d.getMonth(), lbl: d.toLocaleDateString('en-IN', { month: 'short' }) }); }
+    for (let i = 11; i >= 0; i--) { const d = new Date(selYear, refMonth - i, 1); a.push({ y: d.getFullYear(), m: d.getMonth(), lbl: d.toLocaleDateString('en-IN', { month: 'short' }) }); }
     return a;
   };
 
-  const cur = mBills(now.getFullYear(), now.getMonth());
+  const activeYear  = selMon ? selMon.y : selYear;
+  const activeMonth = selMon ? selMon.m : refMonth;
+  const activeMonthLabel = new Date(activeYear, activeMonth, 1).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+
+  const cur = mBills(activeYear, activeMonth);
   const curT = cur.reduce((s, b) => s + b.amount, 0);
   const curPaid = cur.filter(b => b.paid).reduce((s, b) => s + b.amount, 0);
   const curCC = cur.filter(b => b.pay_type === 'Credit Card').reduce((s, b) => s + b.amount, 0);
   const curUPI = cur.filter(b => b.pay_type === 'UPI').reduce((s, b) => s + b.amount, 0);
-  const prevD = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const prevD = new Date(activeYear, activeMonth - 1, 1);
   const prevT = mBills(prevD.getFullYear(), prevD.getMonth()).reduce((s, b) => s + b.amount, 0);
   const pct = prevT > 0 ? Math.round(((curT - prevT) / prevT) * 100) : 0;
 
@@ -81,23 +108,34 @@ export default function HomeScreen() {
       <View style={{ backgroundColor: C.surface, borderBottomWidth: 0.5, borderBottomColor: C.border }}>
         <WebContainer style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: SPACING.lg }}>
           <Text style={{ fontSize: 17, fontWeight: '700', color: C.text }}>Home</Text>
-          <TouchableOpacity onPress={() => setShowForm(true)} style={{ backgroundColor: C.accent, borderRadius: 20, paddingVertical: 5, paddingHorizontal: 12 }}>
-            <Text style={{ fontSize: 11, fontWeight: '700', color: '#fff' }}>+ Add Bill</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: C.border2, borderRadius: 20, backgroundColor: C.surface1, overflow: 'hidden' }}>
+              <TouchableOpacity onPress={() => { setSelYear(y => y - 1); setSelMon(null); setYrSel(null); }} style={{ paddingVertical: 5, paddingHorizontal: 9 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: C.text2 }}>{'<'}</Text>
+              </TouchableOpacity>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: C.text, paddingHorizontal: 8 }}>{selYear}</Text>
+              <TouchableOpacity onPress={() => { setSelYear(y => y + 1); setSelMon(null); setYrSel(null); }} style={{ paddingVertical: 5, paddingHorizontal: 9 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: C.text2 }}>{'>'}</Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity onPress={() => setShowForm(true)} style={{ backgroundColor: C.accent, borderRadius: 20, paddingVertical: 5, paddingHorizontal: 12 }}>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: '#fff' }}>+ Add Bill</Text>
+            </TouchableOpacity>
+          </View>
         </WebContainer>
       </View>
-      <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 80 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadAll(true)} />}>
+      <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 80 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { loadAll(true); loadHomeBills(); }} />}>
         <WebContainer>
         {/* Hero */}
         <View style={s.hero}>
-          <Text style={s.heroLbl}>Total this month</Text>
+          <Text style={s.heroLbl}>{selMon ? `Total in ${activeMonthLabel}` : isCurrentYear ? 'Total this month' : `Total in Dec ${selYear}`}</Text>
           <Text style={s.heroAmt}>{fmt(curT)}</Text>
           {prevT > 0 && <Text style={[s.heroCh, { color: pct > 0 ? '#f5605a' : '#3ecf72' }]}>{pct > 0 ? '▲' : '▼'} {Math.abs(pct)}% vs last month</Text>}
           {/* 12-month mini bar chart */}
           <View style={s.bar}>
             {mons.map((m, i) => {
               const t = mTots[i]; const h = Math.max(t > 0 ? 3 : 1, Math.round((t / mMax) * 54));
-              const isCur = m.y === now.getFullYear() && m.m === now.getMonth();
+              const isCur = m.y === selYear && m.m === refMonth;
               const isSel = selMon && selMon.y === m.y && selMon.m === m.m;
               return (
                 <TouchableOpacity key={i} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end' }}
@@ -121,11 +159,11 @@ export default function HomeScreen() {
         </View>
 
         {/* Recent Bills */}
-        {BILLS.length > 0 && (
+        {(selMon ? cur : BILLS.filter(b => b.date.startsWith(String(selYear)))).length > 0 && (
           <View style={{ marginBottom: 14 }}>
-            <SectionHeader label="Recent bills" />
+            <SectionHeader label={selMon ? `Bills in ${activeMonthLabel}` : `Recent bills (${selYear})`} />
             <View style={{ ...glossyCard(C), borderRadius: 16, overflow: 'hidden' }}>
-              {[...BILLS].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5).map((b, i) => {
+              {(selMon ? [...cur] : BILLS.filter(b => b.date.startsWith(String(selYear)))).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5).map((b, i) => {
                 const cs = catStyle(b.category);
                 return (
                   <View key={b.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderTopWidth: i === 0 ? 0 : 0.5, borderTopColor: C.border }}>
@@ -164,19 +202,20 @@ export default function HomeScreen() {
         </View>
 
         {aTab === 'year' && (() => {
-          const yrT = mTots.reduce((s, v) => s + v, 0);
-          const active = mTots.filter(v => v > 0);
+          const yrB = BILLS.filter(b => b.date >= `${selYear}-01-01` && b.date <= `${selYear}-12-31`);
+          const yrT = yrB.reduce((s, b) => s + b.amount, 0);
+          const yrMonTots = Array.from({ length: 12 }, (_, mIdx) => mBills(selYear, mIdx).reduce((s, b) => s + b.amount, 0));
+          const active = yrMonTots.filter(v => v > 0);
           const avg = active.length ? Math.round(yrT / active.length) : 0;
-          const yrB = BILLS.filter(b => b.date >= `${now.getFullYear()}-01-01` && b.date <= `${now.getFullYear()}-12-31`);
           const ycm: Record<string, number> = {};
           yrB.forEach(b => { ycm[b.category] = (ycm[b.category] || 0) + b.amount; });
           const topC = Object.entries(ycm).sort((a, b) => b[1] - a[1])[0];
           return (
             <View>
               <View style={s.yrBox}>
-                <Text style={{ fontSize: 9, color: C.text3, textTransform: 'uppercase', letterSpacing: 0.6, fontWeight: '600', marginBottom: 8 }}>{now.getFullYear()} — Monthly spend</Text>
+                <Text style={{ fontSize: 9, color: C.text3, textTransform: 'uppercase', letterSpacing: 0.6, fontWeight: '600', marginBottom: 8 }}>{selYear} — Monthly spend</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 80 }}>
-                  {mons.map((m, i) => { const t = mTots[i]; const h = Math.max(t > 0 ? 3 : 1, Math.round((t / mMax) * 74)); const isCur = m.y === now.getFullYear() && m.m === now.getMonth(); const isSel = yrSel === i;
+                  {mons.map((m, i) => { const t = mTots[i]; const h = Math.max(t > 0 ? 3 : 1, Math.round((t / mMax) * 74)); const isCur = m.y === selYear && m.m === refMonth; const isSel = yrSel === i;
                     return <TouchableOpacity key={i} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end' }} onPress={() => t > 0 && setYrSel(yrSel === i ? null : i)}>
                       <View style={{ width: '100%', height: h, borderTopLeftRadius: 2, borderTopRightRadius: 2, backgroundColor: isSel ? C.text : isCur ? C.accent : t > 0 ? C.border2 : C.surface2 }} />
                       <Text style={{ fontSize: 7, color: isCur || isSel ? '#1a6ef5' : C.text3, marginTop: 2 }}>{m.lbl}</Text>
