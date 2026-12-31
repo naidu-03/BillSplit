@@ -43,7 +43,8 @@ create table if not exists bill_splits (
   id          uuid primary key default uuid_generate_v4(),
   bill_id     uuid references bills(id) on delete cascade not null,
   person_name text not null,
-  amount      numeric(12,2) not null
+  amount      numeric(12,2) not null,
+  paid        boolean not null default false
 );
 
 -- ── STEP 2: RLS ─────────────────────────────────────────────────────────
@@ -108,9 +109,9 @@ declare col text;
 begin
   foreach col in array array['desc','amount','category','date','pay_type','upi_app','paid']
   loop
-    if row_to_json(old)->col is distinct from row_to_json(new)->col then
+    if to_jsonb(old)->col is distinct from to_jsonb(new)->col then
       insert into bill_edits (bill_id, user_id, field, old_value, new_value)
-      values (new.id, new.user_id, col, (row_to_json(old)->>col), (row_to_json(new)->>col));
+      values (new.id, new.user_id, col, (to_jsonb(old)->>col), (to_jsonb(new)->>col));
     end if;
   end loop;
   return new;

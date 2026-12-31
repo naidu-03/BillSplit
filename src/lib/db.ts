@@ -38,7 +38,7 @@ export async function addBill(
   if (error) throw error;
   if (splits.length > 0) {
     const { error: se } = await supabase.from('bill_splits')
-      .insert(splits.map(s => ({ bill_id: newBill.id, ...s })));
+      .insert(splits.map(s => ({ bill_id: newBill.id, ...s, paid: bill.paid ?? false })));
     if (se) throw se;
   }
   return newBill.id;
@@ -54,7 +54,7 @@ export async function updateBill(
   await supabase.from('bill_splits').delete().eq('bill_id', id);
   if (splits.length > 0) {
     const { error: se } = await supabase.from('bill_splits')
-      .insert(splits.map(s => ({ bill_id: id, ...s })));
+      .insert(splits.map(s => ({ bill_id: id, ...s, paid: bill.paid ?? false })));
     if (se) throw se;
   }
 }
@@ -62,6 +62,20 @@ export async function updateBill(
 export async function toggleBillPaid(id: string, paid: boolean): Promise<void> {
   const { error } = await supabase.from('bills').update({ paid }).eq('id', id);
   if (error) throw error;
+  const { error: se } = await supabase.from('bill_splits').update({ paid }).eq('bill_id', id);
+  if (se) throw se;
+}
+
+export async function toggleSplitPaid(
+  splitId: string,
+  billId: string,
+  paid: boolean,
+  billPaid: boolean
+): Promise<void> {
+  const { error } = await supabase.from('bill_splits').update({ paid }).eq('id', splitId);
+  if (error) throw error;
+  const { error: be } = await supabase.from('bills').update({ paid: billPaid }).eq('id', billId);
+  if (be) throw be;
 }
 
 export async function deleteBill(id: string): Promise<void> {

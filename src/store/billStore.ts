@@ -5,6 +5,7 @@ import type { BillWithSplits, Category, Person, DateRange } from '../lib/types';
 import {
   fetchBills, fetchCategories, fetchPersons,
   toggleBillPaid as dbTogglePaid,
+  toggleSplitPaid as dbToggleSplitPaid,
   addBill as dbAdd, updateBill as dbUpdate, deleteBill as dbDelete,
   addCategory as dbAddCat, deleteCategory as dbDelCat,
   addPerson as dbAddPer, deletePerson as dbDelPer,
@@ -40,6 +41,7 @@ interface BillStore {
   setDateRange: (r: DateRange) => void;
   loadAll: (pull?: boolean) => Promise<void>;
   togglePaid: (id: string, current: boolean) => Promise<void>;
+  toggleSplitPaid: (billId: string, splitId: string, currentPaid: boolean) => Promise<void>;
   saveBill: (bill: any, splits: any[], editId?: string) => Promise<void>;
   removeBill: (id: string) => Promise<void>;
   addCategory: (name: string) => Promise<void>;
@@ -74,10 +76,35 @@ export const useBillStore = create<BillStore>()(
 
     togglePaid: async (id, current) => {
       const next = !current;
-      set(s => { const bills = s.bills.map(b => b.id === id ? { ...b, paid: next } : b); return { bills, ...totals(bills) }; });
+      set(s => {
+        const bills = s.bills.map(b => b.id === id
+          ? { ...b, paid: next, splits: b.splits.map(sp => ({ ...sp, paid: next })) }
+          : b);
+        return { bills, ...totals(bills) };
+      });
       try { await dbTogglePaid(id, next); }
       catch (err) {
-        set(s => { const bills = s.bills.map(b => b.id === id ? { ...b, paid: current } : b); return { bills, error: friendlyError(err), ...totals(bills) }; });
+        await get().loadAll();
+        set({ error: friendlyError(err) });
+      }
+    },
+
+    toggleSplitPaid: async (billId, splitId, currentPaid) => {
+      const next = !currentPaid;
+      let nextBillPaid = next;
+      set(s => {
+        const bills = s.bills.map(b => {
+          if (b.id !== billId) return b;
+          const splits = b.splits.map(sp => sp.id === splitId ? { ...sp, paid: next } : sp);
+          nextBillPaid = splits.length > 0 && splits.every(sp => sp.paid ?? false);
+          return { ...b, splits, paid: nextBillPaid };
+        });
+        return { bills, ...totals(bills) };
+      });
+      try { await dbToggleSplitPaid(splitId, billId, next, nextBillPaid); }
+      catch (err) {
+        await get().loadAll();
+        set({ error: friendlyError(err) });
       }
     },
 
@@ -123,7 +150,7 @@ export const useDateRange    = () => useBillStore(s => s.dateRange);
 export const useStoreLoading = () => useBillStore(useShallow(s => ({ loading: s.loading, refreshing: s.refreshing })));
 export const useIsOffline    = () => useBillStore(s => s.isOffline);
 export const useStoreActions = () => useBillStore(useShallow(s => ({
-  loadAll: s.loadAll, togglePaid: s.togglePaid, saveBill: s.saveBill,
+  loadAll: s.loadAll, togglePaid: s.togglePaid, toggleSplitPaid: s.toggleSplitPaid, saveBill: s.saveBill,
   removeBill: s.removeBill, addCategory: s.addCategory, removeCategory: s.removeCategory,
   addPerson: s.addPerson, removePerson: s.removePerson,
   setDateRange: s.setDateRange, clearError: s.clearError,

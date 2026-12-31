@@ -22,7 +22,7 @@ export default function BillsScreen() {
   const bills = useBills();
   const { totalSpent, totalPaid, totalDue } = useTotals();
   const dateRange = useDateRange();
-  const { togglePaid, removeBill, setDateRange, loadAll, clearError } = useStoreActions();
+  const { togglePaid, toggleSplitPaid, removeBill, setDateRange, loadAll, clearError } = useStoreActions();
   const { loading, refreshing } = useStoreLoading();
   const isOffline = useIsOffline();
   const storeError = useBillStore(s => s.error);
@@ -101,23 +101,32 @@ export default function BillsScreen() {
         </View>
         <View style={s.cardBot}>
           <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
-            {b.splits.map(sp => (
-              <View key={sp.person_name} style={s.splitTag}>
-                <Text style={s.splitTxt}>{sp.person_name}: {fmt(sp.amount)}</Text>
-              </View>
-            ))}
+            {b.splits.map(sp => {
+              const isSpPaid = sp.paid ?? b.paid;
+              return (
+                <TouchableOpacity
+                  key={sp.id || sp.person_name}
+                  onPress={() => { if (sp.id) { toggleSplitPaid(b.id, sp.id, isSpPaid); Haptics.tapLight(); } }}
+                  style={[s.splitTag, isSpPaid && { backgroundColor: C.greenBg, borderWidth: 0.5, borderColor: C.greenBorder }]}
+                >
+                  <Text style={[s.splitTxt, isSpPaid && { color: C.green, fontWeight: '600' }]}>
+                    {sp.person_name}: {fmt(sp.amount)} {isSpPaid ? '✓' : ''}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
             <TouchableOpacity
               onPress={() => { togglePaid(b.id, b.paid); Haptics.tapLight(); }}
-              style={[s.statusTag, { backgroundColor: b.paid ? C.greenBg : C.orangeBg }]}
+              style={[s.statusTag, { backgroundColor: b.paid ? C.greenBg : C.orangeBg, borderWidth: 1, borderColor: b.paid ? C.greenBorder : C.orangeBorder }]}
             >
-              <Text style={[s.statusTxt, { color: b.paid ? C.green : C.orange }]}>{b.paid ? '✓ Paid' : '⏳ Due'}</Text>
+              <Text style={[s.statusTxt, { color: b.paid ? C.green : C.orange }]}>{b.paid ? 'Paid' : 'Due'}</Text>
             </TouchableOpacity>
           </View>
-          <View style={{ flexDirection: 'row', gap: 5 }}>
+          <View style={{ flexDirection: 'row', gap: 5, alignItems: 'center' }}>
             {/* Paid toggle */}
             <TouchableOpacity onPress={() => { togglePaid(b.id, b.paid); Haptics.tapLight(); }}
-              style={[s.iconBtn, { backgroundColor: b.paid ? C.greenBg : C.orangeBg, borderColor: b.paid ? C.greenBorder : C.orangeBorder }]}>
-              <Text style={{ fontSize: 13, color: b.paid ? C.green : C.orange }}>{b.paid ? '✓' : '⏳'}</Text>
+              style={{ paddingHorizontal: 10, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 1, backgroundColor: b.paid ? C.greenBg : C.orangeBg, borderColor: b.paid ? C.greenBorder : C.orangeBorder }}>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: b.paid ? C.green : C.orange }}>{b.paid ? 'Paid' : 'Due'}</Text>
             </TouchableOpacity>
             {/* Edit */}
             <TouchableOpacity onPress={() => openEdit(b)} style={[s.iconBtn, { backgroundColor: C.accentBg, borderColor: C.accent + '44' }]}>

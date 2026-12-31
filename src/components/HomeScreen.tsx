@@ -141,7 +141,7 @@ export default function HomeScreen() {
                       onPress={() => { togglePaid(b.id, b.paid); Haptics.tapLight(); }}
                       style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, backgroundColor: b.paid ? C.greenBg : C.orangeBg }}
                     >
-                      <Text style={{ fontSize: 10, fontWeight: '600', color: b.paid ? C.green : C.orange }}>{b.paid ? '✓ Paid' : '⏳ Due'}</Text>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: b.paid ? C.green : C.orange }}>{b.paid ? 'Paid' : 'Due'}</Text>
                     </TouchableOpacity>
                   </View>
                 );

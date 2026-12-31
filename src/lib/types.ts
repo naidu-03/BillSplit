@@ -20,6 +20,7 @@ export interface BillSplit {
   bill_id: string;
   person_name: string;
   amount: number;
+  paid?: boolean;
 }
 
 export interface BillWithSplits extends Bill {

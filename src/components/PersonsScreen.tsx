@@ -12,7 +12,7 @@ import * as Haptics from '../lib/haptics';
 export default function PersonsScreen() {
   const C = useColors();
   const BILLS = useBillStore(s => s.bills);
-  const { loadAll, togglePaid } = useStoreActions();
+  const { loadAll, toggleSplitPaid } = useStoreActions();
   const refreshing = useBillStore(s => s.refreshing);
   const now = new Date(); const y = now.getFullYear(); const m = String(now.getMonth() + 1).padStart(2, '0');
   const [range, setRange] = useState<DateRange>({ from: `${y}-${m}-01`, to: `${y}-${m}-${new Date(y, now.getMonth() + 1, 0).getDate()}` });
@@ -24,8 +24,9 @@ export default function PersonsScreen() {
   list.forEach(b => {
     b.splits.forEach(s => {
       if (!pm[s.person_name]) pm[s.person_name] = { total: 0, paid: 0, due: 0, bills: [] };
+      const isSpPaid = s.paid ?? b.paid;
       pm[s.person_name].total += s.amount;
-      if (b.paid) pm[s.person_name].paid += s.amount;
+      if (isSpPaid) pm[s.person_name].paid += s.amount;
       else pm[s.person_name].due += s.amount;
       if (!pm[s.person_name].bills.find(x => x.id === b.id)) pm[s.person_name].bills.push(b);
     });
@@ -80,18 +81,19 @@ export default function PersonsScreen() {
                 </TouchableOpacity>
                 {isO && d.bills.sort((a, b) => b.date.localeCompare(a.date)).map(b => {
                   const split = b.splits.find(s => s.person_name === name);
+                  const isSpPaid = split?.paid ?? b.paid;
                   return (
                     <View key={b.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderTopWidth: 0.5, borderTopColor: C.border }}>
                       <View style={{ flex: 1 }}>
                         <Text style={{ fontSize: 12, fontWeight: '600', color: C.text }} numberOfLines={1}>{b.desc}</Text>
                         <Text style={{ fontSize: 10, color: C.text3 }}>{b.date} · {b.category}</Text>
                       </View>
-                      <Text style={{ fontSize: 13, fontWeight: '700', color: b.paid ? C.green : C.danger }}>{fmt(split?.amount || 0)}</Text>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: isSpPaid ? C.green : C.danger }}>{fmt(split?.amount || 0)}</Text>
                       <TouchableOpacity
-                        onPress={() => { togglePaid(b.id, b.paid); Haptics.tapLight(); }}
-                        style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, backgroundColor: b.paid ? C.greenBg : C.orangeBg }}
+                        onPress={() => { if (split?.id) { toggleSplitPaid(b.id, split.id, isSpPaid); Haptics.tapLight(); } }}
+                        style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: isSpPaid ? C.greenBorder : C.orangeBorder, backgroundColor: isSpPaid ? C.greenBg : C.orangeBg }}
                       >
-                        <Text style={{ fontSize: 10, fontWeight: '600', color: b.paid ? C.green : C.orange }}>{b.paid ? '✓ Paid' : '⏳ Due'}</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: isSpPaid ? C.green : C.orange }}>{isSpPaid ? 'Paid' : 'Due'}</Text>
                       </TouchableOpacity>
                     </View>
                   );
